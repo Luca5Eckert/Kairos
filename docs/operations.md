@@ -47,7 +47,9 @@ For each unprocessed chunk, Kairos writes the embedding and extracted triples to
 
 Neo4j graph mutation uses `MERGE` for a passage keyed by `chunkId` and for a triple relationship keyed by predicate, chunk ID, and user ID. Repeating those graph writes does not create another relationship with the same key. This is graph-write idempotency, not a guarantee of end-to-end recovery across both databases.
 
-The internal enrichment use case selects chunks whose `processed` flag is false. It runs automatically after a new source is committed through an in-process asynchronous event. There is currently no `POST /sources/{id}/reprocess` endpoint, scheduler, CLI command, or administrative job to invoke it after a failed run.
+The internal enrichment use case selects chunks in the `PENDING` state. It runs automatically after a new source is committed through an in-process asynchronous event.
+
+That event lives in memory, so a restart can leave chunks in `PENDING` or `PROCESSING`. A scheduled job resumes them when no chunk of the source changed for `KAIROS_INGESTION_STALLED_AFTER_MS`. Activity is measured per source because chunks are claimed together and processed one by one. The source row is locked while its chunks are claimed, so two application instances do not resume the same source. Resumed chunks call Gemini again. Chunks in `FAILED` are not resumed automatically.
 
 ## Multi-user graph isolation
 
@@ -57,6 +59,6 @@ For graph search, Kairos creates a GDS projection filtered by the authenticated 
 
 ## Recovery and operator limitations
 
-The model permits Neo4j to be reconstructed from durable PostgreSQL chunks and triples, but Kairos does not expose a supported command, endpoint, or job to perform that reconstruction. Source progress is observable through `GET /sources/progress`, and the authenticated owner can retry failed enrichment with `POST /sources/{sourceId}/retry`. Automatic retries are not scheduled.
+The model permits Neo4j to be reconstructed from durable PostgreSQL chunks and triples, but Kairos does not expose a supported command, endpoint, or job to perform that reconstruction. Source progress is observable through `GET /sources/progress`, and the authenticated owner can retry failed enrichment with `POST /sources/{sourceId}/retry`. Only processing abandoned by a restart is resumed automatically; chunks that failed still need the explicit retry.
 
 For now, investigate failed enrichment through application logs and database state. Do not present restart, re-upload, or direct use-case invocation as a supported recovery procedure.
