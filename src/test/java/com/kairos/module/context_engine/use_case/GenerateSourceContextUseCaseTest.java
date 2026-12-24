@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -102,13 +103,14 @@ class GenerateSourceContextUseCaseTest {
         when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
         when(chunkRepository.findAllByIds(anyList())).thenReturn(List.of(claimed, pending, other));
         when(embeddingProvider.embed("claimed")).thenReturn(new float[]{0.1f});
-        when(tripleExtractor.extract("claimed")).thenReturn(List.of(new Triple("A", "R", "B")));
-        when(embeddingProvider.embed(claimed.getId() + ":A-R-B")).thenReturn(new float[]{0.2f});
+        when(tripleExtractor.extract("claimed")).thenReturn(List.of(new Triple("outbox", "DEPENDS_ON", "relay")));
+        when(embeddingProvider.embed("outbox depends on relay")).thenReturn(new float[]{0.2f});
 
         useCase.executeClaimed(sourceId, List.of(claimed.getId(), pending.getId(), other.getId()));
 
         assertThat(claimed.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.COMPLETED);
         assertThat(pending.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.PENDING);
+        verify(embeddingProvider, never()).embed(contains(claimed.getId().toString()));
         verify(embeddingProvider, never()).embed("pending");
         verify(embeddingProvider, never()).embed("other");
     }
