@@ -14,11 +14,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -94,5 +97,24 @@ class SpringChunkRepositoryAdapterTest {
         assertThat(result.getSource().getId()).isEqualTo(source.getId());
         assertThat(result.getContent()).isEqualTo("chunk content");
         assertThat(result.getEmbedding()).containsExactly(0.3f);
+    }
+
+    @Test
+    @DisplayName("stalled lookups and claims only consider unfinished chunks")
+    void stalledOperations_useUnfinishedStatuses() {
+        UUID sourceId = UUID.randomUUID();
+        UUID chunkId = UUID.randomUUID();
+        Instant cutoff = Instant.parse("2026-12-24T12:00:00Z");
+        Set<ChunkProcessingStatus> unfinished =
+                Set.of(ChunkProcessingStatus.PENDING, ChunkProcessingStatus.PROCESSING);
+        when(jpaChunkRepository.findStalledSourceIds(unfinished, cutoff)).thenReturn(List.of(sourceId));
+        when(jpaChunkRepository.findStalledChunkIds(sourceId, unfinished, cutoff)).thenReturn(List.of(chunkId));
+
+        assertThat(adapter.findStalledSourceIds(cutoff)).containsExactly(sourceId);
+        assertThat(adapter.findStalledChunkIds(sourceId, cutoff)).containsExactly(chunkId);
+        adapter.claimUnfinished(List.of(chunkId));
+
+        verify(jpaChunkRepository).updateStatus(
+                eq(List.of(chunkId)), eq(unfinished), eq(ChunkProcessingStatus.PROCESSING), any(Instant.class));
     }
 }

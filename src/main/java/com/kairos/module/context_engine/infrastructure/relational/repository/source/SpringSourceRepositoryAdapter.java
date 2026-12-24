@@ -33,6 +33,12 @@ public class SpringSourceRepositoryAdapter implements SourceRepository {
     }
 
     @Override
+    public Optional<Source> findByIdForUpdate(UUID id) {
+        return jpaSourceRepository.findLockedById(id)
+                .map(SourceEntity::toDomain);
+    }
+
+    @Override
     public Optional<Source> findByIdAndAuthorIdForUpdate(UUID id, UUID authorId) {
         return jpaSourceRepository.findByIdAndAuthorId(id, authorId)
                 .map(SourceEntity::toDomain);

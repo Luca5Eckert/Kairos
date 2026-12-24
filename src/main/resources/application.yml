@@ -82,6 +82,9 @@ kairos:
     recognition-seed-limit: ${KAIROS_RECOGNITION_SEED_LIMIT:10}
     seed-min-score: ${KAIROS_SEED_MIN_SCORE:0.45}
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
+  ingestion:
+    stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
+    recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
   graph:
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}

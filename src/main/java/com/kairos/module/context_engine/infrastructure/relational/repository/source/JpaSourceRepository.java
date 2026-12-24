@@ -17,6 +17,9 @@ public interface JpaSourceRepository extends JpaRepository<SourceEntity, UUID> {
     Optional<SourceEntity> findFirstByAuthorIdAndTitleAndContent(UUID authorId, String title, String content);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<SourceEntity> findLockedById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<SourceEntity> findByIdAndAuthorId(UUID id, UUID authorId);
 
     /**

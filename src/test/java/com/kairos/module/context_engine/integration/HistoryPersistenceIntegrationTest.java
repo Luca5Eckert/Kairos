@@ -78,7 +78,7 @@ class HistoryPersistenceIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
         assertThat(historyRepository.findQuestionsByUserId(userId, new HistoryPageRequest(0, 20)).content())
                 .extracting(question -> question.id())
                 .containsExactly(second.id(), first.id());
