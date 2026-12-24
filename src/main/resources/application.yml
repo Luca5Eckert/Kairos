@@ -84,6 +84,7 @@ kairos:
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
   graph:
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
+    orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}
 
 auth:
   session:

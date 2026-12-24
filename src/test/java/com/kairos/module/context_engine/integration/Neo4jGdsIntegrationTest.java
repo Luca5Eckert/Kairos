@@ -19,6 +19,7 @@ import org.testcontainers.containers.Neo4jContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -54,7 +55,7 @@ class Neo4jGdsIntegrationTest {
         UUID chunkB = UUID.randomUUID();
         KnowledgeGraphStoreAdapter store = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver()));
         KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001);
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001, 600_000);
 
         store.saveAllForChunk(chunkA, userA, List.of(KnowledgeTriple.create(
                 "Spring", "USES", "Postgres", Passage.fromChunkId(chunkA), 1.0
@@ -77,7 +78,21 @@ class Neo4jGdsIntegrationTest {
                     assertThat(triple.object().name()).isEqualTo("Postgres");
                     assertThat(triple.passage().chunkId()).isEqualTo(chunkA);
                 });
-        assertThat(executor.dropOrphanProjections()).isEmpty();
+        assertThat(executor.dropOrphanProjections(Duration.ZERO)).isEmpty();
+    }
+
+    @Test
+    void cleanupKeepsRecentProjectionsAndDropsOldOnes() {
+        UUID userId = UUID.randomUUID();
+        UUID chunkId = UUID.randomUUID();
+        new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver())).saveAllForChunk(chunkId, userId,
+                List.of(KnowledgeTriple.create("Outbox", "USES", "Relay", Passage.fromChunkId(chunkId), 1.0)));
+        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
+        String graphName = "hipporag-" + UUID.randomUUID();
+        executor.projectKnowledgeGraph(graphName, userId);
+
+        assertThat(executor.dropOrphanProjections(Duration.ofMinutes(10))).isEmpty();
+        assertThat(executor.dropOrphanProjections(Duration.ZERO)).containsExactly(graphName);
     }
 
     private Driver driver() {

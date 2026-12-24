@@ -15,7 +15,7 @@ public class RetrySourceContextListener {
 
     private final GenerateSourceContextUseCase generateSourceContextUseCase;
 
-    @Async
+    @Async("applicationTaskExecutor")
     @TransactionalEventListener(RetrySourceContextEvent.class)
     public void handle(RetrySourceContextEvent event) {
         log.info("Retrying failed source context for sourceId={} chunks={}",

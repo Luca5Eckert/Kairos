@@ -18,7 +18,7 @@ public class CreatedSourceListener {
         this.generateSourceContextUseCase = generateSourceContextUseCase;
     }
 
-    @Async
+    @Async("applicationTaskExecutor")
     @TransactionalEventListener(CreatedSourceEvent.class)
     public void handleCreatedSourceEvent(CreatedSourceEvent event) {
         log.info("Received CreatedSourceEvent for sourceId: {}", event.sourceId());

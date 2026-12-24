@@ -19,6 +19,7 @@ import org.neo4j.driver.TransactionCallback;
 import org.neo4j.driver.TransactionContext;
 import org.neo4j.driver.Values;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -194,11 +196,11 @@ class KnowledgeGraphGdsExecutorTest {
     @DisplayName("dropOrphanProjections returns dropped graph names")
     void dropOrphanProjectionsReturnsDroppedGraphNames() {
         executeWriteCallback();
-        when(transactionContext.run(anyString())).thenReturn(result);
+        when(transactionContext.run(anyString(), eq(Map.<String, Object>of("minAgeMs", 60_000L)))).thenReturn(result);
         when(record.get("dropped")).thenReturn(Values.value("hipporag-123"));
         mapResultRows(record);
 
-        List<String> removed = executor.dropOrphanProjections();
+        List<String> removed = executor.dropOrphanProjections(Duration.ofMinutes(1));
 
         assertThat(removed).containsExactly("hipporag-123");
     }

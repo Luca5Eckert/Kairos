@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -174,8 +175,9 @@ public class KnowledgeGraphGdsExecutor {
 
     private static final String DROP_ORPHAN_PROJECTIONS = """
             CALL gds.graph.list()
-            YIELD graphName
+            YIELD graphName, creationTime
             WHERE graphName STARTS WITH 'hipporag-'
+              AND creationTime < datetime() - duration({milliseconds: $minAgeMs})
             CALL gds.graph.drop(graphName, false) YIELD graphName AS dropped
             RETURN dropped
             """;
@@ -253,10 +255,13 @@ public class KnowledgeGraphGdsExecutor {
         runWrite(DROP_PROJECTED_GRAPH, Map.of("graphName", graphName));
     }
 
-    public List<String> dropOrphanProjections() {
+    /**
+     * Drops projections older than {@code minAge}. Younger ones may belong to a search still running.
+     */
+    public List<String> dropOrphanProjections(Duration minAge) {
         try (var session = neo4jDriver.session()) {
             return session.executeWrite(transaction ->
-                    transaction.run(DROP_ORPHAN_PROJECTIONS)
+                    transaction.run(DROP_ORPHAN_PROJECTIONS, Map.of("minAgeMs", minAge.toMillis()))
                             .list(record -> record.get("dropped").asString())
             );
         }
