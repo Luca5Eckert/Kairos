@@ -38,7 +38,7 @@ public class OnnxEmbeddingProvider implements EmbeddingProvider {
      * Inputs longer than 256 word pieces are truncated by default in the
      * Sentence Transformers pipeline.
      */
-    private static final int MAX_SEQUENCE_LENGTH = 256;
+    static final int MAX_SEQUENCE_LENGTH = 256;
 
     private static final String INPUT_IDS_NAME      = "input_ids";
     private static final String ATTENTION_MASK_NAME = "attention_mask";
