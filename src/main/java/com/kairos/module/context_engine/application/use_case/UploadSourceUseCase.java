@@ -56,21 +56,16 @@ public class UploadSourceUseCase {
         var source = Source.create(command.title(), command.content(), authorId);
         sourceRepository.save(source);
 
-        var chunks = chunkerExtractor.extract(command.content(), 200, 50);
+        var chunks = chunkerExtractor.extract(command.content());
 
         for (int i = 0; i < chunks.size(); i++) {
-            persistenceChunk(source, chunks.get(i), i);
+            chunkRepository.save(Chunk.create(source, chunks.get(i), i));
         }
 
         var createdEvent = CreatedSourceEvent.of(source.getId());
         eventPublisher.send(createdEvent);
 
         return source.getId();
-    }
-
-    private void persistenceChunk(Source source, String text, int index) {
-        Chunk chunk = Chunk.create(source, text, index);
-        chunkRepository.save(chunk);
     }
 
 }

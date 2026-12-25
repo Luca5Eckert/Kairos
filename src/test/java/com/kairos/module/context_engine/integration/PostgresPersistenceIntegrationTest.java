@@ -3,6 +3,7 @@ package com.kairos.module.context_engine.integration;
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
 import com.kairos.module.context_engine.domain.model.content.Source;
+import com.kairos.module.context_engine.domain.model.content.SourceSegment;
 import com.kairos.module.context_engine.domain.model.content.TripleExtracted;
 import com.kairos.module.context_engine.domain.model.retrieval.ranking.ScoredPassage;
 import com.kairos.module.context_engine.domain.model.history.Answer;
@@ -105,7 +106,7 @@ class PostgresPersistenceIntegrationTest {
 
     @Test
     void appliesLatestMigrationBeforeJpaValidation() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
     }
 
     @Test
@@ -235,6 +236,27 @@ class PostgresPersistenceIntegrationTest {
         } finally {
             jdbcTemplate.update("DELETE FROM sources WHERE id = ?", source.getId());
         }
+    }
+
+    @Test
+    void keepsChunkOffsetsWhenTheChunkIsProcessed() {
+        Source source = source(UUID.randomUUID(), "offsets");
+        sourceRepository.save(source);
+        chunkRepository.save(Chunk.create(source, new SourceSegment("trecho", 4, 10), 0));
+        entityManager.flush();
+        entityManager.clear();
+
+        Chunk processed = chunkRepository.findAllBySourceId(source.getId()).getFirst();
+        processed.markAsProcessed();
+        chunkRepository.save(processed);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(chunkRepository.findAllBySourceId(source.getId())).singleElement().satisfies(chunk -> {
+            assertThat(chunk.isProcessed()).isTrue();
+            assertThat(chunk.getStartOffset()).isEqualTo(4);
+            assertThat(chunk.getEndOffset()).isEqualTo(10);
+        });
     }
 
     @Test
