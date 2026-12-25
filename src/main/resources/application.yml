@@ -85,6 +85,9 @@ kairos:
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
+    chunking:
+      max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
+      min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}
   graph:
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}

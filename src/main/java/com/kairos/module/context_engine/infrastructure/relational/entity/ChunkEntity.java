@@ -45,6 +45,12 @@ public class ChunkEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "start_offset")
+    private Integer startOffset;
+
+    @Column(name = "end_offset")
+    private Integer endOffset;
+
     public ChunkEntity(UUID id, SourceEntity source, String content, int index,
                        ChunkProcessingStatus processingStatus, float[] embedding) {
         this.id = id;
@@ -57,7 +63,7 @@ public class ChunkEntity {
     }
 
     public static ChunkEntity create(Chunk chunk) {
-        return new ChunkEntity(
+        ChunkEntity entity = new ChunkEntity(
                 chunk.getId(),
                 new SourceEntity(chunk.getSource().getId()),
                 chunk.getContent(),
@@ -65,6 +71,9 @@ public class ChunkEntity {
                 chunk.getProcessingStatus(),
                 chunk.getEmbedding()
         );
+        entity.startOffset = chunk.getStartOffset();
+        entity.endOffset = chunk.getEndOffset();
+        return entity;
     }
 
     public Chunk toDomain() {
@@ -74,7 +83,9 @@ public class ChunkEntity {
                 content,
                 index,
                 processingStatus,
-                embedding
+                embedding,
+                startOffset,
+                endOffset
         );
     }
 }

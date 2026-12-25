@@ -1,194 +1,158 @@
 package com.kairos.module.context_engine.infrastructure.semantic;
 
+import com.kairos.module.context_engine.domain.model.content.SourceSegment;
+import com.kairos.module.context_engine.domain.port.embedding.TokenCounter;
+import com.kairos.module.context_engine.infrastructure.config.ChunkingProperties;
 import com.kairos.module.context_engine.infrastructure.extraction.ChunkerExtractorAdapter;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChunkerExtractorAdapterTest {
 
-    private ChunkerExtractorAdapter chunker;
+    /** One token for every four characters of a word, rounded up. */
+    private static final TokenCounter COUNTER = new TokenCounter() {
+        @Override
+        public int count(String text) {
+            int tokens = 0;
+            for (String word : text.strip().split("\\s+")) {
+                tokens += (word.length() + 3) / 4;
+            }
+            return tokens;
+        }
 
-    @BeforeEach
-    void setUp() {
-        chunker = new ChunkerExtractorAdapter();
+        @Override
+        public int limit() {
+            return 254;
+        }
+    };
+
+    private static ChunkerExtractorAdapter chunker(int maxTokens, int minTokens) {
+        return new ChunkerExtractorAdapter(COUNTER, new ChunkingProperties(maxTokens, minTokens));
     }
 
+    private static List<String> split(String content, int maxTokens, int minTokens) {
+        List<SourceSegment> segments = chunker(maxTokens, minTokens).extract(content);
+        int previousEnd = 0;
+        for (SourceSegment segment : segments) {
+            assertThat(content.substring(segment.start(), segment.end())).isEqualTo(segment.text());
+            assertThat(content.substring(previousEnd, segment.start())).isBlank();
+            assertThat(COUNTER.count(segment.text())).isLessThanOrEqualTo(maxTokens);
+            previousEnd = segment.end();
+        }
+        assertThat(content.substring(previousEnd)).isBlank();
+        return segments.stream().map(SourceSegment::text).toList();
+    }
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   ", "\t", "\n"})
-    void extract_returnsEmpty_whenContentIsBlankOrNull(String content) {
-        assertThat(chunker.extract(content, 10, 2)).isEmpty();
+    @ValueSource(strings = {"   ", "\t", "\n\n"})
+    void returnsNothingForBlankContent(String content) {
+        assertThat(chunker(200, 20).extract(content)).isEmpty();
     }
 
+    @Test
+    void keepsOneParagraphWhole() {
+        assertThat(split("  O outbox evita perder eventos.\n", 50, 2))
+                .containsExactly("O outbox evita perder eventos.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n\n", "\r\n\r\n", "\n  \t\n\n"})
+    void separatesParagraphsByBlankLines(String separator) {
+        assertThat(split("Primeiro parágrafo aqui." + separator + "Segundo parágrafo aqui.", 50, 2))
+                .containsExactly("Primeiro parágrafo aqui.", "Segundo parágrafo aqui.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n"})
+    void keepsSingleLineBreaksInsideTheParagraph(String lineBreak) {
+        String content = "Primeira linha." + lineBreak + "Segunda linha.";
+
+        assertThat(split(content, 50, 2)).containsExactly(content);
+    }
 
     @Test
-    void extract_throwsIllegalArgument_whenChunkSizeIsZero() {
-        assertThatThrownBy(() -> chunker.extract("hello", 0, 0))
+    void splitsLongParagraphBetweenSentences() {
+        assertThat(split("Um dois três quatro. Cinco seis sete oito. Nove dez onze doze.", 12, 1))
+                .containsExactly("Um dois três quatro. Cinco seis sete oito.", "Nove dez onze doze.");
+    }
+
+    @Test
+    void splitsLongSentenceBetweenWords() {
+        String content = IntStream.range(0, 100).mapToObj(i -> "coração" + i).collect(Collectors.joining(" "));
+
+        List<String> chunks = split(content, 30, 2);
+
+        assertThat(chunks).hasSizeGreaterThan(1);
+        assertThat(String.join(" ", chunks)).isEqualTo(content);
+    }
+
+    @Test
+    void cutsOnlyTheWordThatDoesNotFit() {
+        String content = "antes " + "x".repeat(100) + " depois";
+
+        List<String> chunks = split(content, 10, 1);
+
+        assertThat(chunks.getFirst()).startsWith("antes");
+        assertThat(chunks.getLast()).endsWith("depois");
+        assertThat(String.join("", chunks).replace(" ", "")).isEqualTo(content.replace(" ", ""));
+    }
+
+    @Test
+    void neverCutsASurrogatePair() {
+        assertThat(split("a" + "😀".repeat(50), 3, 1))
+                .allSatisfy(chunk -> {
+                    assertThat(Character.isLowSurrogate(chunk.charAt(0))).isFalse();
+                    assertThat(Character.isHighSurrogate(chunk.charAt(chunk.length() - 1))).isFalse();
+                });
+    }
+
+    @Test
+    void joinsHeadingToTheTextBelow() {
+        assertThat(split("Contexto\n\nO relay publicou o mesmo evento duas vezes.\n\nO consumidor criou dois pedidos iguais.", 25, 5))
+                .containsExactly("Contexto\n\nO relay publicou o mesmo evento duas vezes.",
+                        "O consumidor criou dois pedidos iguais.");
+    }
+
+    @Test
+    void joinsShortEndingToTheTextAbove() {
+        assertThat(split("O relay publicou o mesmo evento duas vezes.\n\nFim.", 25, 5))
+                .containsExactly("O relay publicou o mesmo evento duas vezes.\n\nFim.");
+    }
+
+    @Test
+    void keepsShortParagraphAloneWhenNoNeighborFits() {
+        String large = "abcd ".repeat(10).strip();
+
+        assertThat(split(large + "\n\nFim\n\n" + large, 10, 5)).containsExactly(large, "Fim", large);
+    }
+
+    @Test
+    void joinsManyShortParagraphsWithoutExceedingTheLimit() {
+        String content = IntStream.range(0, 60).mapToObj(i -> "item " + i).collect(Collectors.joining("\n\n"));
+
+        assertThat(split(content, 30, 10)).hasSizeLessThan(20);
+    }
+
+    @Test
+    void rejectsLimitAboveTheModel() {
+        assertThatThrownBy(() -> chunker(255, 20))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("chunkSize");
+                .hasMessageContaining("254");
     }
 
     @Test
-    void extract_throwsIllegalArgument_whenChunkSizeIsNegative() {
-        assertThatThrownBy(() -> chunker.extract("hello", -1, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("chunkSize");
-    }
-
-    @Test
-    void extract_throwsIllegalArgument_whenOverlapIsNegative() {
-        assertThatThrownBy(() -> chunker.extract("hello", 5, -1))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("overlap");
-    }
-
-    @Test
-    void extract_throwsIllegalArgument_whenOverlapEqualsChunkSize() {
-        assertThatThrownBy(() -> chunker.extract("hello world", 5, 5))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("overlap");
-    }
-
-    @Test
-    void extract_throwsIllegalArgument_whenOverlapExceedsChunkSize() {
-        assertThatThrownBy(() -> chunker.extract("hello world", 5, 6))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("overlap");
-    }
-
-
-    @Test
-    void extract_returnsSingleChunk_whenContentFitsExactlyInOneChunk() {
-        List<String> result = chunker.extract("hello", 5, 0);
-
-        assertThat(result).containsExactly("hello");
-    }
-
-    @Test
-    void extract_returnsSingleChunk_whenContentShorterThanChunkSize() {
-        List<String> result = chunker.extract("hi", 10, 0);
-
-        assertThat(result).containsExactly("hi");
-    }
-
-    @Test
-    void extract_returnsMultipleChunks_withNoOverlap() {
-        List<String> result = chunker.extract("abcdefghijklmno", 5, 0);
-
-        assertThat(result).containsExactly("abcde", "fghij", "klmno");
-    }
-
-    @Test
-    void extract_returnsLastChunkSmallerThanChunkSize_whenContentNotDivisible() {
-        List<String> result = chunker.extract("abcdefghijkl", 5, 0);
-
-        assertThat(result).containsExactly("abcde", "fghij", "kl");
-    }
-
-
-    @Test
-    void extract_appliesOverlap_betweenConsecutiveChunks() {
-        List<String> result = chunker.extract("abcdefghijk", 5, 2);
-
-        assertThat(result).containsExactly("abcde", "defgh", "ghijk");
-    }
-
-    @Test
-    void extract_overlappingChunksShareExpectedCharacters() {
-        List<String> result = chunker.extract("abcdefghij", 4, 1);
-
-        assertThat(result).hasSize(3);
-
-        assertThat(result.get(0)).endsWith(result.get(1).substring(0, 1));
-        assertThat(result.get(1)).endsWith(result.get(2).substring(0, 1));
-    }
-
-    @Test
-    void extract_returnsLastChunkContainingRemainder_withOverlap() {
-        // chunkSize=5, overlap=2, step=3 → "abcde", "defgh", "ghij" (shorter last)
-        List<String> result = chunker.extract("abcdefghij", 5, 2);
-
-        assertThat(result).containsExactly("abcde", "defgh", "ghij");
-    }
-
-
-    @Test
-    void extract_returnsSingleChunk_whenContentIsExactlyOneCharacter() {
-        List<String> result = chunker.extract("x", 1, 0);
-
-        assertThat(result).containsExactly("x");
-    }
-
-    @Test
-    void extract_worksCorrectly_whenChunkSizeLargerThanContent_withOverlapOfZero() {
-        List<String> result = chunker.extract("abc", 100, 0);
-
-        assertThat(result).containsExactly("abc");
-    }
-
-    @Test
-    void extract_chunkSizeOfOne_withZeroOverlap_splitsEachCharacter() {
-        List<String> result = chunker.extract("abcd", 1, 0);
-
-        assertThat(result).containsExactly("a", "b", "c", "d");
-    }
-
-    @Test
-    void extract_allChunksHaveAtMostChunkSizeCharacters() {
-        String content = "a".repeat(97);
-        int chunkSize = 10;
-
-        List<String> result = chunker.extract(content, chunkSize, 3);
-
-        assertThat(result).allSatisfy(chunk ->
-                assertThat(chunk.length()).isLessThanOrEqualTo(chunkSize)
-        );
-    }
-
-    @Test
-    void extract_fullContentIsCoveredByChunks_withOverlap() {
-        String content = "The quick brown fox jumps over the lazy dog";
-        int chunkSize = 10;
-        int overlap = 3;
-        int step = chunkSize - overlap;
-
-        List<String> result = chunker.extract(content, chunkSize, overlap);
-
-        assertThat(result.getFirst()).isEqualTo(content.substring(0, chunkSize));
-
-        assertThat(result.getLast()).isEqualTo(
-                content.substring(content.length() - result.getLast().length())
-        );
-
-        for (int i = 1; i < result.size() - 1; i++) {
-            String prev = result.get(i - 1);
-            String curr = result.get(i);
-            int prevStart = content.indexOf(prev);
-            int currStart = content.indexOf(curr, prevStart + 1);
-            assertThat(currStart - prevStart).isEqualTo(step);
-        }
-    }
-
-
-    @Test
-    void extract_producesCorrectChunkCount_forAdr005Configuration() {
-        String content = "a".repeat(1000);
-        int chunkSize = 200;
-        int overlap = 40;
-
-        List<String> result = chunker.extract(content, chunkSize, overlap);
-
-        assertThat(result).hasSize(6);
-        assertThat(result.getFirst()).hasSize(200);
-        assertThat(result.getLast()).hasSize(200);
+    void propertiesUseDefaultsAndRejectInvertedLimits() {
+        assertThat(new ChunkingProperties(0, 0)).isEqualTo(new ChunkingProperties(200, 20));
+        assertThatThrownBy(() -> new ChunkingProperties(10, 20)).isInstanceOf(IllegalArgumentException.class);
     }
 }

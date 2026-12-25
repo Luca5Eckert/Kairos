@@ -48,7 +48,19 @@ public class EmbeddingConfig  {
         try (InputStream in = tokenizerResource.getInputStream()) {
             Files.copy(in, tempFile, StandardCopyOption.REPLACE_EXISTING);
         }
-        return HuggingFaceTokenizer.newInstance(tempFile);
+        return createTokenizer(tempFile);
+    }
+
+    /**
+     * The tokenizer file truncates and pads every text to 128 tokens. Both are disabled here, so
+     * {@code OnnxEmbeddingProvider} is the only place that truncates, and it logs when that happens.
+     */
+    public static HuggingFaceTokenizer createTokenizer(Path tokenizerFile) throws IOException {
+        return HuggingFaceTokenizer.builder()
+                .optTokenizerPath(tokenizerFile)
+                .optTruncation(false)
+                .optPadding(false)
+                .build();
     }
 
 }

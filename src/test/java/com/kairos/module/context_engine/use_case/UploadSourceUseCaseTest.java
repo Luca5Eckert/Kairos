@@ -6,6 +6,7 @@ import com.kairos.module.context_engine.domain.event.CreatedSourceEvent;
 import com.kairos.module.context_engine.domain.port.event.SourceEventPublisher;
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.Source;
+import com.kairos.module.context_engine.domain.model.content.SourceSegment;
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
 import com.kairos.module.context_engine.domain.port.extraction.ChunkerExtractor;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doThrow;
@@ -51,7 +53,7 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_returnsSourceId() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "some content");
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of());
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of());
 
         UUID result = useCase.execute(command);
 
@@ -81,7 +83,7 @@ class UploadSourceUseCaseTest {
         var command = new UploadSourceCommand("Clean Code", "some content");
         when(sourceRepository.findByAuthorIdAndTitleAndContent(authorId, "Clean Code", "some content"))
                 .thenReturn(Optional.empty());
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of("some content"));
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of(new SourceSegment("some content", 0, 12)));
 
         UUID result = useCase.execute(command);
 
@@ -99,7 +101,7 @@ class UploadSourceUseCaseTest {
         var command = new UploadSourceCommand("Clean Code", "some content");
         when(sourceRepository.findByAuthorIdAndTitleAndContent(authorId, "Clean Code", "some content"))
                 .thenReturn(null);
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of("some content"));
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of(new SourceSegment("some content", 0, 12)));
 
         UUID result = useCase.execute(command);
 
@@ -114,7 +116,7 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_savesSourceWithCorrectFields() {
         UUID authorId = givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "some content");
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of());
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of());
 
         useCase.execute(command);
 
@@ -131,7 +133,7 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_publishesEventWithCorrectFields() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "some content");
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of());
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of());
 
         UUID returnedId = useCase.execute(command);
 
@@ -147,7 +149,7 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_saveHappensBeforePublish() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "some content");
-        when(chunkerExtractor.extract("some content", 200, 50)).thenReturn(List.of());
+        when(chunkerExtractor.extract("some content")).thenReturn(List.of());
 
         var inOrder = inOrder(sourceRepository, eventPublisher);
 
@@ -162,8 +164,8 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_persistsChunksBeforePublishingEvent() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "alpha beta gamma");
-        when(chunkerExtractor.extract("alpha beta gamma", 200, 50))
-                .thenReturn(List.of("alpha beta", "beta gamma"));
+        when(chunkerExtractor.extract("alpha beta gamma"))
+                .thenReturn(List.of(new SourceSegment("alpha beta", 0, 10), new SourceSegment("gamma", 11, 16)));
 
         var inOrder = inOrder(sourceRepository, chunkRepository, eventPublisher);
 
@@ -179,8 +181,8 @@ class UploadSourceUseCaseTest {
     void execute_validCommand_persistsChunksWithExpectedFields() {
         UUID authorId = givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "alpha beta gamma");
-        when(chunkerExtractor.extract("alpha beta gamma", 200, 50))
-                .thenReturn(List.of("alpha beta", "beta gamma"));
+        when(chunkerExtractor.extract("alpha beta gamma"))
+                .thenReturn(List.of(new SourceSegment("alpha beta", 0, 10), new SourceSegment("gamma", 11, 16)));
 
         useCase.execute(command);
 
@@ -189,10 +191,13 @@ class UploadSourceUseCaseTest {
 
         assertThat(captor.getAllValues())
                 .extracting(Chunk::getContent)
-                .containsExactly("alpha beta", "beta gamma");
+                .containsExactly("alpha beta", "gamma");
         assertThat(captor.getAllValues())
                 .extracting(Chunk::getIndex)
                 .containsExactly(0, 1);
+        assertThat(captor.getAllValues())
+                .extracting(Chunk::getStartOffset, Chunk::getEndOffset)
+                .containsExactly(tuple(0, 10), tuple(11, 16));
         assertThat(captor.getAllValues())
                 .allSatisfy(chunk -> {
                     assertThat(chunk.getSource().getTitle()).isEqualTo("Clean Code");
@@ -207,7 +212,7 @@ class UploadSourceUseCaseTest {
     void execute_chunkerFailure_doesNotPersistChunksOrPublishEvent() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "some content");
-        when(chunkerExtractor.extract("some content", 200, 50))
+        when(chunkerExtractor.extract("some content"))
                 .thenThrow(new RuntimeException("Chunker unavailable"));
 
         assertThatThrownBy(() -> useCase.execute(command))
@@ -223,8 +228,8 @@ class UploadSourceUseCaseTest {
     void execute_publisherFailure_happensAfterPersistence() {
         givenAuthenticatedUser();
         var command = new UploadSourceCommand("Clean Code", "alpha beta gamma");
-        when(chunkerExtractor.extract("alpha beta gamma", 200, 50))
-                .thenReturn(List.of("alpha beta", "beta gamma"));
+        when(chunkerExtractor.extract("alpha beta gamma"))
+                .thenReturn(List.of(new SourceSegment("alpha beta", 0, 10), new SourceSegment("gamma", 11, 16)));
         doThrow(new RuntimeException("Event bus unavailable"))
                 .when(eventPublisher).send(any(CreatedSourceEvent.class));
 

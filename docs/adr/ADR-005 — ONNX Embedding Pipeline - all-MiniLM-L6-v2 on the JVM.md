@@ -34,6 +34,8 @@ Kairos uses **`all-MiniLM-L6-v2`** exported in ONNX format, executed on the JVM 
 
 ### Required Files
 
+`tokenizer.json` truncates and pads to 128 tokens by default. The application disables both when it loads the file (see ADR-006).
+
 Stored in `src/main/resources/model/`:
 
 ```

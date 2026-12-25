@@ -12,6 +12,10 @@ public class Chunk {
     private final Source source;
     private final String content;
 
+    /** Position in the source content, or null for chunks created before positions were stored. */
+    private final Integer startOffset;
+    private final Integer endOffset;
+
     private final int index;
     private ChunkProcessingStatus processingStatus;
 
@@ -24,12 +28,19 @@ public class Chunk {
     }
 
     public Chunk(UUID id, Source source, String content, int index, ChunkProcessingStatus processingStatus, float[] embedding) {
+        this(id, source, content, index, processingStatus, embedding, null, null);
+    }
+
+    public Chunk(UUID id, Source source, String content, int index, ChunkProcessingStatus processingStatus,
+                 float[] embedding, Integer startOffset, Integer endOffset) {
         this.id = id;
         this.source = source;
         this.content = content;
         this.index = index;
         this.processingStatus = processingStatus;
         this.embedding = embedding;
+        this.startOffset = startOffset;
+        this.endOffset = endOffset;
     }
 
     public Chunk(UUID id, Source source, String content, int index, boolean processed) {
@@ -48,6 +59,11 @@ public class Chunk {
 
     public static Chunk create(Source source, String content, int index) {
         return new Chunk(UUID.randomUUID(), source, content, index, false);
+    }
+
+    public static Chunk create(Source source, SourceSegment segment, int index) {
+        return new Chunk(UUID.randomUUID(), source, segment.text(), index, ChunkProcessingStatus.PENDING, null,
+                segment.start(), segment.end());
     }
 
     public void addEmbedding(float[] embedding) {
@@ -79,6 +95,14 @@ public class Chunk {
 
     public String getContent() {
         return content;
+    }
+
+    public Integer getStartOffset() {
+        return startOffset;
+    }
+
+    public Integer getEndOffset() {
+        return endOffset;
     }
 
     public int getIndex() {

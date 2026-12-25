@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kairos.module.context_engine.infrastructure.embedding.onnx.OnnxEmbeddingProvider;
+import com.kairos.module.context_engine.infrastructure.embedding.onnx.config.EmbeddingConfig;
 import com.kairos.module.context_engine.infrastructure.embedding.onnx.factory.OrtTensorFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class EmbeddingPerformanceBenchmarkIT {
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             OrtEnvironment env = OrtEnvironment.getEnvironment();
             try (OrtSession session = env.createSession(model.toString(), options)) {
-                HuggingFaceTokenizer tokenizer = HuggingFaceTokenizer.newInstance(tokenizerFile);
+                HuggingFaceTokenizer tokenizer = EmbeddingConfig.createTokenizer(tokenizerFile);
                 OnnxEmbeddingProvider provider = new OnnxEmbeddingProvider(env, session, tokenizer, new OrtTensorFactory());
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("metric_id", "M12");
