@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,17 +38,20 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
     private final int    maxIterations;
     private final double dampingFactor;
     private final double scoreThreshold;
+    private final Duration orphanMinAge;
 
     public HippoRagKnowledgeGraphSearchAdapter(
             KnowledgeGraphGdsExecutor executor,
             @Value("${hipporag.ppr.max-iterations:20}")    int    maxIterations,
             @Value("${hipporag.ppr.damping-factor:0.85}")  double dampingFactor,
-            @Value("${hipporag.ppr.score-threshold:0.001}") double scoreThreshold
+            @Value("${hipporag.ppr.score-threshold:0.001}") double scoreThreshold,
+            @Value("${kairos.graph.orphan-min-age-ms:600000}") long orphanMinAgeMs
     ) {
         this.executor       = executor;
         this.maxIterations  = maxIterations;
         this.dampingFactor  = dampingFactor;
         this.scoreThreshold = scoreThreshold;
+        this.orphanMinAge   = Duration.ofMillis(orphanMinAgeMs);
     }
 
 
@@ -102,7 +106,7 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
     @Scheduled(fixedRateString = "${kairos.graph.orphan-cleanup-interval-ms:600000}")
     public void cleanupOrphanProjections() {
         try {
-            List<String> removed = executor.dropOrphanProjections();
+            List<String> removed = executor.dropOrphanProjections(orphanMinAge);
             if (!removed.isEmpty()) {
                 log.warn("Orphan GDS cleanup removed {} projection(s): {}", removed.size(), removed);
             }

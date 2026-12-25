@@ -5,12 +5,19 @@ import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStat
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.infrastructure.relational.entity.ChunkEntity;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
+@Transactional
 public class SpringChunkRepositoryAdapter implements ChunkRepository {
+
+    private static final Set<ChunkProcessingStatus> UNFINISHED =
+            Set.of(ChunkProcessingStatus.PENDING, ChunkProcessingStatus.PROCESSING);
 
     private final JpaChunkRepository chunkRepository;
 
@@ -51,6 +58,23 @@ public class SpringChunkRepositoryAdapter implements ChunkRepository {
         return chunkRepository.findAllById(ids).stream()
                 .map(ChunkEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findStalledSourceIds(Instant cutoff) {
+        return chunkRepository.findStalledSourceIds(UNFINISHED, cutoff);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findStalledChunkIds(UUID sourceId, Instant cutoff) {
+        return chunkRepository.findStalledChunkIds(sourceId, UNFINISHED, cutoff);
+    }
+
+    @Override
+    public void claimUnfinished(List<UUID> chunkIds) {
+        chunkRepository.updateStatus(chunkIds, UNFINISHED, ChunkProcessingStatus.PROCESSING, Instant.now());
     }
 
 }

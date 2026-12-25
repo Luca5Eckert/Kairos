@@ -166,7 +166,8 @@ class RetrievalEvaluationIntegrationTest {
                 new KnowledgeGraphGdsExecutor(driver),
                 20,
                 0.85d,
-                0.001d
+                0.001d,
+                600_000L
         );
 
         Source source = new Source(

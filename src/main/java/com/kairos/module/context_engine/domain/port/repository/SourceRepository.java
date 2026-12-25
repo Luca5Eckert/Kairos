@@ -22,6 +22,9 @@ public interface SourceRepository {
      */
     Optional<Source> findById(UUID id);
 
+    /** Locks the source until the current transaction ends. */
+    Optional<Source> findByIdForUpdate(UUID id);
+
     Optional<Source> findByIdAndAuthorIdForUpdate(UUID id, UUID authorId);
 
     Optional<Source> findByAuthorIdAndTitleAndContent(UUID authorId, String title, String content);

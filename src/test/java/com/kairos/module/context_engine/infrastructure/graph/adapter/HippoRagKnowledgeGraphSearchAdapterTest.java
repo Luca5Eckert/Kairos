@@ -18,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -48,7 +49,7 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12);
+        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12, 60_000);
     }
 
     @Test
@@ -189,11 +190,11 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
     @Test
     @DisplayName("cleanupOrphanProjections delegates and swallows executor failures")
     void cleanupOrphanProjectionsDelegatesAndSwallowsFailures() {
-        when(executor.dropOrphanProjections()).thenReturn(List.of("hipporag-a"));
+        when(executor.dropOrphanProjections(Duration.ofMinutes(1))).thenReturn(List.of("hipporag-a"));
         adapter.cleanupOrphanProjections();
-        verify(executor).dropOrphanProjections();
+        verify(executor).dropOrphanProjections(Duration.ofMinutes(1));
 
-        doThrow(new RuntimeException("Neo4j down")).when(executor).dropOrphanProjections();
+        doThrow(new RuntimeException("Neo4j down")).when(executor).dropOrphanProjections(Duration.ofMinutes(1));
 
         assertThatCode(() -> adapter.cleanupOrphanProjections()).doesNotThrowAnyException();
     }

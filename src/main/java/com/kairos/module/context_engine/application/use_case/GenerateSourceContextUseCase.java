@@ -122,7 +122,7 @@ public class GenerateSourceContextUseCase {
                 triple.object(),
                 chunk
         );
-        float[] embedding = embeddingProvider.embed(tripleExtracted.getKey());
+        float[] embedding = embeddingProvider.embed(tripleExtracted.embeddingText());
 
         tripleExtracted.addEmbedding(embedding);
 

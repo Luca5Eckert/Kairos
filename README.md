@@ -260,7 +260,7 @@ sequenceDiagram
     G->>PG: Mark chunk processed
 ```
 
-If enrichment fails, the affected chunk is marked as `FAILED`, chunks already completed remain complete, and processing continues with the remaining claimed chunks. The authenticated owner can retry only failed chunks through `POST /sources/{sourceId}/retry`; automatic retries remain intentionally out of scope.
+If enrichment fails, the affected chunk is marked as `FAILED`, chunks already completed remain complete, and processing continues with the remaining claimed chunks. The authenticated owner can retry only failed chunks through `POST /sources/{sourceId}/retry`; automatic retries of failed chunks remain intentionally out of scope. Processing abandoned by a restart is resumed by a scheduled job.
 
 ## Retrieval and history flow
 

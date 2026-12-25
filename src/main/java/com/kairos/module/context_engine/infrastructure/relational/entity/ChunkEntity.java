@@ -3,7 +3,6 @@ package com.kairos.module.context_engine.infrastructure.relational.entity;
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -11,13 +10,13 @@ import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "chunks")
 @Getter
 @Setter
-@AllArgsConstructor
 @NoArgsConstructor
 public class ChunkEntity {
 
@@ -42,6 +41,20 @@ public class ChunkEntity {
     @JdbcTypeCode(SqlTypes.VECTOR)
     @Array(length = 384)
     private float[] embedding;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    public ChunkEntity(UUID id, SourceEntity source, String content, int index,
+                       ChunkProcessingStatus processingStatus, float[] embedding) {
+        this.id = id;
+        this.source = source;
+        this.content = content;
+        this.index = index;
+        this.processingStatus = processingStatus;
+        this.embedding = embedding;
+        this.updatedAt = Instant.now();
+    }
 
     public static ChunkEntity create(Chunk chunk) {
         return new ChunkEntity(

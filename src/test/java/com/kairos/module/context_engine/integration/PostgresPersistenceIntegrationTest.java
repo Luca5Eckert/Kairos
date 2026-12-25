@@ -1,6 +1,7 @@
 package com.kairos.module.context_engine.integration;
 
 import com.kairos.module.context_engine.domain.model.content.Chunk;
+import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
 import com.kairos.module.context_engine.domain.model.content.Source;
 import com.kairos.module.context_engine.domain.model.content.TripleExtracted;
 import com.kairos.module.context_engine.domain.model.retrieval.ranking.ScoredPassage;
@@ -25,13 +26,16 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -84,6 +88,9 @@ class PostgresPersistenceIntegrationTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
@@ -98,7 +105,7 @@ class PostgresPersistenceIntegrationTest {
 
     @Test
     void appliesLatestMigrationBeforeJpaValidation() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
     }
 
     @Test
@@ -184,6 +191,53 @@ class PostgresPersistenceIntegrationTest {
     }
 
     @Test
+    void findsAndClaimsOnlySourcesWithoutRecentActivity() {
+        Instant old = Instant.now().minus(2, ChronoUnit.HOURS);
+        Instant cutoff = Instant.now().minus(1, ChronoUnit.HOURS);
+        Source stalled = source(UUID.randomUUID(), "stalled");
+        Source active = source(UUID.randomUUID(), "active");
+        Source finished = source(UUID.randomUUID(), "finished");
+        List.of(stalled, active, finished).forEach(sourceRepository::save);
+        Chunk done = saveChunk(stalled, 0, ChunkProcessingStatus.COMPLETED, old);
+        Chunk processing = saveChunk(stalled, 1, ChunkProcessingStatus.PROCESSING, old);
+        Chunk pending = saveChunk(stalled, 2, ChunkProcessingStatus.PENDING, old);
+        saveChunk(active, 0, ChunkProcessingStatus.COMPLETED, Instant.now());
+        saveChunk(active, 1, ChunkProcessingStatus.PROCESSING, old);
+        saveChunk(finished, 0, ChunkProcessingStatus.COMPLETED, old);
+        saveChunk(finished, 1, ChunkProcessingStatus.FAILED, old);
+
+        assertThat(chunkRepository.findStalledSourceIds(cutoff)).containsExactly(stalled.getId());
+        assertThat(chunkRepository.findStalledChunkIds(active.getId(), cutoff)).isEmpty();
+        assertThat(sourceRepository.findByIdForUpdate(stalled.getId())).isPresent();
+        List<UUID> chunkIds = chunkRepository.findStalledChunkIds(stalled.getId(), cutoff);
+        assertThat(chunkIds).containsExactly(processing.getId(), pending.getId());
+
+        chunkRepository.claimUnfinished(List.of(done.getId(), processing.getId(), pending.getId()));
+
+        assertThat(chunkRepository.findAllBySourceIdAndStatus(stalled.getId(), ChunkProcessingStatus.PROCESSING))
+                .extracting(Chunk::getId).containsExactlyInAnyOrderElementsOf(chunkIds);
+        assertThat(chunkRepository.findStalledSourceIds(cutoff)).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void readsAndSavesChunksOutsideACallerTransaction() {
+        Source source = source(UUID.randomUUID(), "async");
+        sourceRepository.save(source);
+        try {
+            Chunk saved = chunkRepository.save(Chunk.create(source, "chunk", 0));
+
+            assertThat(saved.getSource().getAuthorId()).isEqualTo(source.getAuthorId());
+            assertThat(chunkRepository.findAllNotProcessedBySourceId(source.getId()))
+                    .singleElement()
+                    .satisfies(chunk -> assertThat(chunk.getSource().getTitle()).isEqualTo(source.getTitle()));
+            assertThat(chunkRepository.findAllByIds(List.of(saved.getId()))).hasSize(1);
+        } finally {
+            jdbcTemplate.update("DELETE FROM sources WHERE id = ?", source.getId());
+        }
+    }
+
+    @Test
     void persistsVersionedAnswerSnapshotWithoutLoadingCurrentKnowledgeRecords() {
         UUID userId = UUID.randomUUID();
         Question question = new Question(
@@ -204,6 +258,16 @@ class PostgresPersistenceIntegrationTest {
                 .extracting(Answer::snapshot)
                 .containsExactly(snapshot, snapshot);
         assertThat(historyRepository.findAnswersByQuestionIdAndUserId(question.id(), UUID.randomUUID())).isEmpty();
+    }
+
+    private Chunk saveChunk(Source source, int index, ChunkProcessingStatus status, Instant updatedAt) {
+        Chunk chunk = new Chunk(UUID.randomUUID(), source, "chunk " + index, index, status, null);
+        chunkRepository.save(chunk);
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE chunks SET updated_at = ? WHERE id = ?",
+                Timestamp.from(updatedAt), chunk.getId());
+        entityManager.clear();
+        return chunk;
     }
 
     private Source source(UUID authorId, String suffix) {

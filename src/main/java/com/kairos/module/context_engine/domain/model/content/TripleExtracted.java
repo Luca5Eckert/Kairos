@@ -1,5 +1,7 @@
 package com.kairos.module.context_engine.domain.model.content;
 
+import java.util.Locale;
+
 public class TripleExtracted {
 
     private final String key;
@@ -23,6 +25,14 @@ public class TripleExtracted {
     public static TripleExtracted create(String suject, String predicate, String object, Chunk chunk) {
         String key = chunk.getId() + ":" + suject + "-" + predicate + "-" + object;
         return new TripleExtracted(key, suject, predicate, object, chunk);
+    }
+
+    /**
+     * Text used to embed the triple. The key is not suitable because it starts with the chunk UUID.
+     */
+    public String embeddingText() {
+        String readablePredicate = predicate.toLowerCase(Locale.ROOT).replace('_', ' ');
+        return subject + " " + readablePredicate + " " + object;
     }
 
     public void addEmbedding(float[] embedding) {
