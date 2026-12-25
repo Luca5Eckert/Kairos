@@ -512,7 +512,7 @@ The workflows are intentionally independent: Maven validation, container/runtime
 - **Trivy**: creates the container SBOM and blocks fixable critical vulnerabilities in OS and library packages.
 - **Dependabot**: checks Maven, Docker, and GitHub Actions weekly.
 
-The container gate remains strict. During issue #113 it surfaced critical vulnerabilities in the Spring Boot 4.0.7-managed Tomcat `11.0.22`; Kairos overrides the managed Tomcat line to the security-fixed `11.0.25` rather than suppressing the scan.
+The container gate remains strict. During issue #113 it surfaced critical vulnerabilities in the Spring Boot 4.0.7-managed Tomcat `11.0.22`; Kairos overrode the managed version instead of suppressing the scan. Spring Boot `4.0.11` now manages Tomcat `11.0.30`, so the override was removed.
 
 Validation retains test/coverage artifacts and the JAR for 14 days. Container SBOM and full retrieval-evaluation artifacts are retained for 30 days.
 
