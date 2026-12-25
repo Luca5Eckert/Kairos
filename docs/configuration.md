@@ -83,6 +83,9 @@ kairos:
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
+    chunking:
+      max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
+      min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}
   graph:
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}
@@ -100,6 +103,8 @@ kairos:
 | `KAIROS_HISTORY_MAX_PAGE_SIZE` | `100` | Maximum accepted page size for history endpoints |
 | `KAIROS_INGESTION_STALLED_AFTER_MS` | `1800000` | Time without activity in a source before its unfinished chunks are resumed. Keep it above the longest time a single chunk can take, including Gemini retries |
 | `KAIROS_INGESTION_RECOVERY_INTERVAL_MS` | `300000` | Interval between searches for abandoned processing |
+| `KAIROS_CHUNK_MAX_TOKENS` | `200` | Largest chunk, in embedding tokens. At most 254. Applies only to new sources |
+| `KAIROS_CHUNK_MIN_TOKENS` | `20` | Paragraphs below this size are joined to a neighbor when both fit |
 | `KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS` | `600000` | Interval between cleanups of leftover GDS projections |
 | `KAIROS_GRAPH_ORPHAN_MIN_AGE_MS` | `600000` | Minimum age of a projection before cleanup. Keep it above the longest search |
 | `KAIROS_API_DOCS_ENABLED` | `false` (`true` in the `local` profile) | Expose `/api-docs/openapi.yaml` and `/swagger-ui` without authentication; the UI loads pinned assets from jsDelivr |

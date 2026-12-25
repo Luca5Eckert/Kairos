@@ -56,7 +56,7 @@ Personal knowledge tools often rely on manual structure: folders, tags, links, a
 
 The current retrieval path is inspired by HippoRAG 2:
 
-1. A source is stored and split into overlapping chunks.
+1. A source is stored and split into chunks by paragraph.
 2. Chunks are embedded locally with `all-MiniLM-L6-v2` through ONNX Runtime.
 3. Gemini extracts subject-predicate-object triples from each chunk.
 4. Passages, concepts, and relationships are projected into a user-scoped Neo4j graph.
@@ -72,7 +72,7 @@ The current retrieval path is inspired by HippoRAG 2:
 | Application design | Hexagonal architecture with domain ports, application use cases, and infrastructure adapters |
 | Authentication | Registration, email confirmation, login, JWT sessions, roles, and authenticated request context |
 | User isolation | Source, vector, graph, progress, and retrieval queries are scoped to the authenticated user |
-| Ingestion | Transactional source upload, overlapping chunking, durable persistence, and asynchronous enrichment after commit |
+| Ingestion | Transactional source upload, paragraph chunking within a token limit, durable persistence, and asynchronous enrichment after commit |
 | Resume behavior | Failed chunks are visible in source progress and can be retried explicitly without reprocessing completed chunks |
 | Embeddings | Local ONNX Runtime inference with `all-MiniLM-L6-v2` and `vector(384)` storage |
 | Knowledge extraction | Gemini structured output for factual triple extraction and recognition-memory seed selection |
@@ -222,7 +222,7 @@ The persistent model separates durable knowledge from its graph projection:
 | Record | Purpose | Storage |
 | --- | --- | --- |
 | Source | User-owned submitted document | PostgreSQL |
-| Chunk | Overlapping, processable source segment with embedding and processing state | PostgreSQL + pgvector |
+| Chunk | Processable source segment with its position, embedding and processing state | PostgreSQL + pgvector |
 | Knowledge triple | Subject-predicate-object fact extracted from a chunk | PostgreSQL; projected to Neo4j |
 | Passage and concept nodes | Derived graph representation connecting chunks through concepts | Neo4j |
 | Question and `AnswerSnapshot` | Immutable, versioned record of a retrieval execution and its returned context | PostgreSQL JSONB |
