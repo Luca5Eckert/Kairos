@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-04-05
+- **Amended:** 2026-12-27 — concepts stay in the language of the source and have their position in the text
 - **Context:** Kairos — Personal Knowledge Engine
 
 ---
@@ -40,17 +41,22 @@ concepts, entities, or ideas.
 Return ONLY valid JSON in this exact format, with no preamble or markdown:
 {
   "triples": [
-    { "subject": "concept_a", "predicate": "RELATION_TYPE", "object": "concept_b" }
+    {
+      "subject": "concept a", "predicate": "relation", "object": "concept b", "weight": 0.9,
+      "subjectMention": "words of the text", "objectMention": "words of the text"
+    }
   ]
 }
 
 Rules:
-- All subjects, predicates, and objects must be in English
+- Subjects, predicates, and objects stay in the language of the text and are never translated
+- Proper nouns and technical terms stay as they appear ("Kafka", "outbox")
+- Mentions are copied from the text, character by character
 - Subjects and objects must be lowercase, normalized noun phrases
   (e.g. "gradient descent", not "Gradient Descent" or "the gradient descent algorithm")
-- Predicates must be uppercase verb phrases (e.g. "USES", "EXTENDS", "COMPUTES", "CONTRADICTS")
+- Predicates must be readable lowercase verb phrases (e.g. "uses", "garante", "depende de")
 - Extract both explicit and implicit relationships supported by the text
-- Prefer specific, informative predicates over generic ones ("COMPUTES" over "IS RELATED TO")
+- Prefer specific, informative predicates over generic ones ("computes" over "is related to")
 - Do not extract trivial or circular relationships
 
 Text:
@@ -101,7 +107,19 @@ Before any node is created, the extracted text is normalized:
 - Strip leading/trailing whitespace
 - Remove possessives ("gradient's" → "gradient")
 
-Language is enforced as English via the prompt. This covers the most common deduplication failures. Near-duplicate detection (same concept, different surface form) is handled by synonymy edges — exact normalization handles obvious cases, embedding similarity handles the rest.
+The graph node uses the lowercase name as its key, so "Kafka" and "kafka" are the same concept. The spelling of the source stays in the relationship and in the `triples` table, and each user sees the spelling most used in their own sources.
+
+Concepts are not translated: the reading screen highlights them in the original text. As a result, the same idea in two languages is two concepts.
+
+### Mentions
+
+The model returns the words of the text that name each concept. Kairos looks for those words in the chunk and stores every position in `concept_mentions`. Positions informed by the model are not used, because models count characters badly. When the words are not found, the triple is kept without a position.
+
+Sources processed before this change keep their English concepts and have no mentions.
+
+### Near-Duplicates
+
+This covers the most common deduplication failures. Near-duplicate detection (same concept, different surface form) is handled by synonymy edges — exact normalization handles obvious cases, embedding similarity handles the rest.
 
 ---
 
@@ -123,7 +141,8 @@ public interface OpenIEPort {
     List<Triple> extract(String chunkText);
 }
 
-public record Triple(String subject, String predicate, String object) {}
+public record Triple(String subject, String predicate, String object, double weight,
+                     String subjectMention, String objectMention) {}
 ```
 
 ---

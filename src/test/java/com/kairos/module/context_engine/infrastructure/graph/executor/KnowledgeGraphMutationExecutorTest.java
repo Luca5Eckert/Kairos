@@ -111,8 +111,8 @@ class KnowledgeGraphMutationExecutorTest {
 
         String capturedQuery = queryCaptor.getValue();
         assertThat(capturedQuery).contains("MERGE (p:Passage {chunkId: $chunkId})");
-        assertThat(capturedQuery).contains("MERGE (s:PhraseNode {name: $subjectName})");
-        assertThat(capturedQuery).contains("MERGE (o:PhraseNode {name: $objectName})");
+        assertThat(capturedQuery).contains("MERGE (s:PhraseNode {name: $subjectKey})");
+        assertThat(capturedQuery).contains("MERGE (o:PhraseNode {name: $objectKey})");
         assertThat(capturedQuery).contains("SET p.user_id = $userId");
         assertThat(capturedQuery).contains("MERGE (s)-[r:TRIPLE {predicate: $predicate, chunk_id: $chunkId, user_id: $userId}]->(o)");
         assertThat(capturedQuery).contains("SET r.weight = $weight");
@@ -123,6 +123,8 @@ class KnowledgeGraphMutationExecutorTest {
         assertThat(capturedParams)
                 .containsEntry("chunkId", chunkId.toString())
                 .containsEntry("userId", USER_ID.toString())
+                .containsEntry("subjectKey", "subject")
+                .containsEntry("objectKey", "object")
                 .containsEntry("subjectName", "Subject")
                 .containsEntry("objectName", "Object")
                 .containsEntry("predicate", "RELATES_TO")

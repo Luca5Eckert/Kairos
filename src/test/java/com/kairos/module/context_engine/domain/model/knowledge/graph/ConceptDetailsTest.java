@@ -31,6 +31,14 @@ class ConceptDetailsTest {
     }
 
     @Test
+    void ignoresTheCaseOfTheNameAndReturnsTheSpellingOfTheSources() {
+        ConceptDetails details = ConceptDetails.from("kafka", List.of(citation("Kafka", "usa", "log", firstSource)));
+
+        assertThat(details.name()).isEqualTo("Kafka");
+        assertThat(details.outgoingCount()).isEqualTo(1);
+    }
+
+    @Test
     void limitsTheRelationsButKeepsTheTotal() {
         List<ConceptCitation> citations = IntStream.rangeClosed(0, ConceptDetails.MAX_RELATIONS)
                 .mapToObj(index -> citation("kafka", "USES", "concept " + index, firstSource))

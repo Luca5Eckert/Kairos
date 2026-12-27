@@ -318,6 +318,10 @@ components:
         endOffset: { type: [integer, 'null'] }
         status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
         triples: { type: array, items: { $ref: '#/components/schemas/Triple' } }
+        mentions: { type: array, description: Every place where a concept appears; may overlap and is empty in sources processed before this field existed, items: { $ref: '#/components/schemas/Mention' } }
+    Mention:
+      type: object
+      properties: { concept: { type: string }, startOffset: { type: integer, description: Position in the chunk content, in UTF-16 units }, endOffset: { type: integer } }
     RelatedSource:
       type: object
       properties: { sourceId: { type: string, format: uuid }, title: { type: string }, sharedConcepts: { type: array, items: { type: string } } }

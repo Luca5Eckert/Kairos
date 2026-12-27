@@ -15,6 +15,8 @@ import com.kairos.module.context_engine.infrastructure.relational.repository.tri
 import com.kairos.module.user.infrastructure.persistence.entity.UserEntity;
 import com.kairos.module.user.infrastructure.persistence.repository.UserEntityJpaRepository;
 import com.kairos.module.context_engine.infrastructure.relational.repository.knowledge.JpaKnowledgeReadRepository;
+import com.kairos.module.context_engine.infrastructure.relational.entity.ConceptMentionEntity;
+import com.kairos.module.context_engine.infrastructure.relational.repository.mention.JpaConceptMentionRepository;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -29,7 +31,8 @@ import org.springframework.data.neo4j.repository.config.EnableNeo4jRepositories;
                 JpaTripleRepository.class,
                 JpaQuestionRepository.class,
                 JpaAnswerRepository.class,
-                JpaKnowledgeReadRepository.class
+                JpaKnowledgeReadRepository.class,
+                JpaConceptMentionRepository.class
         }
 )
 @EntityScan(
@@ -39,7 +42,8 @@ import org.springframework.data.neo4j.repository.config.EnableNeo4jRepositories;
                 SourceEntity.class,
                 TripleEntity.class,
                 QuestionEntity.class,
-                AnswerEntity.class
+                AnswerEntity.class,
+                ConceptMentionEntity.class
         }
 )
 @EnableNeo4jRepositories(
