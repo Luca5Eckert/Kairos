@@ -1,6 +1,8 @@
 package com.kairos.module.context_engine.domain.model.knowledge.graph;
 
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,7 +33,7 @@ public record ConceptGraph(List<Node> nodes, List<Edge> edges, int totalConcepts
         return nodes.size() < totalConcepts;
     }
 
-    /** Keeps the most connected concepts when the limit is reached. The center is always kept. */
+    /** When the limit is reached, keeps the concepts closest to the center and then the most connected ones. */
     public static ConceptGraph from(List<ConceptLink> links, GraphFilter filter) {
         List<ConceptLink> visible = links.stream()
                 .filter(link -> !link.subject().equals(link.object()))
@@ -45,10 +47,10 @@ public record ConceptGraph(List<Node> nodes, List<Edge> edges, int totalConcepts
             connect(link.object(), link.subject(), link.sourceId(), neighbors, sources);
         }
 
-        List<Node> matching = conceptsInReach(neighbors, filter).stream()
+        Map<String, Integer> distances = distances(neighbors, filter);
+        List<Node> matching = distances.keySet().stream()
                 .map(concept -> new Node(concept, neighbors.get(concept).size(), sources.get(concept).size()))
-                .filter(node -> node.degree() >= filter.minDegree() || node.concept().equals(filter.concept()))
-                .sorted(Comparator.comparing((Node node) -> !node.concept().equals(filter.concept()))
+                .sorted(Comparator.comparingInt((Node node) -> distances.get(node.concept()))
                         .thenComparing(Comparator.comparingInt(Node::degree).reversed())
                         .thenComparing(Node::concept))
                 .toList();
@@ -63,26 +65,39 @@ public record ConceptGraph(List<Node> nodes, List<Edge> edges, int totalConcepts
         sources.computeIfAbsent(concept, ignored -> new HashSet<>()).add(sourceId);
     }
 
-    private static Set<String> conceptsInReach(Map<String, Set<String>> neighbors, GraphFilter filter) {
+    /**
+     * Distance of each matching concept from the center, or zero for all of them when there is no center.
+     * Concepts below the minimum degree are not crossed, so everything that is reached stays connected.
+     */
+    private static Map<String, Integer> distances(Map<String, Set<String>> neighbors, GraphFilter filter) {
+        Map<String, Integer> distances = new HashMap<>();
         if (filter.concept() == null) {
-            return neighbors.keySet();
+            neighbors.forEach((concept, connected) -> {
+                if (connected.size() >= filter.minDegree()) {
+                    distances.put(concept, 0);
+                }
+            });
+            return distances;
         }
         if (!neighbors.containsKey(filter.concept())) {
-            return Set.of();
+            return distances;
         }
 
-        Set<String> reached = new HashSet<>(Set.of(filter.concept()));
-        Set<String> frontier = reached;
-        for (int distance = 0; distance < filter.depth(); distance++) {
-            Set<String> next = new HashSet<>();
-            for (String concept : frontier) {
-                next.addAll(neighbors.get(concept));
+        distances.put(filter.concept(), 0);
+        Deque<String> queue = new ArrayDeque<>(List.of(filter.concept()));
+        while (!queue.isEmpty()) {
+            String concept = queue.remove();
+            int next = distances.get(concept) + 1;
+            if (next > filter.depth()) {
+                break;
             }
-            next.removeAll(reached);
-            reached.addAll(next);
-            frontier = next;
+            for (String neighbor : neighbors.get(concept)) {
+                if (neighbors.get(neighbor).size() >= filter.minDegree() && distances.putIfAbsent(neighbor, next) == null) {
+                    queue.add(neighbor);
+                }
+            }
         }
-        return reached;
+        return distances;
     }
 
     private static List<Edge> edgesBetween(List<Node> nodes, List<ConceptLink> links) {

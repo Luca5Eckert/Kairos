@@ -68,7 +68,7 @@ Response:
 GET /graph?minDegree=3           ← only nodes with 3+ connections
 GET /graph?concept=backpropagation&depth=2   ← ego graph, 2 hops (up to 3)
 GET /graph?sourceId={id}         ← only relations of one source
-GET /graph?limit=100             ← keeps the most connected nodes (default 200, maximum 1,000)
+GET /graph?limit=100             ← keeps the nodes closest to the concept, then the most connected (default 200, maximum 1,000)
 ```
 
 The concept ego graph (centered on a clicked node, N hops deep) is the primary interaction mode for the Graph View.

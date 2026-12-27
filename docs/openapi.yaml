@@ -117,7 +117,7 @@ paths:
         - { name: concept, in: query, description: Center of the graph, required: false, schema: { type: string } }
         - { name: depth, in: query, description: Distance from the center; used with concept, required: false, schema: { type: integer, minimum: 1, maximum: 3, default: 1 } }
         - { name: sourceId, in: query, description: Keeps only the relations of this source, required: false, schema: { type: string, format: uuid } }
-        - { name: limit, in: query, description: Maximum number of concepts; the most connected are kept, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
+        - { name: limit, in: query, description: Maximum number of concepts; keeps the closest to the center and then the most connected, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
       responses:
         '200': { description: Concepts and their relations, content: { application/json: { schema: { $ref: '#/components/schemas/Graph' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }

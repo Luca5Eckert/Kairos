@@ -38,7 +38,7 @@ class ConceptGraphTest {
     @Test
     void keepsOnlyTheConceptsWithinTheDepth() {
         assertThat(concepts(GraphFilter.of(null, "D ", null, null, null))).containsExactly("d", "c");
-        assertThat(concepts(GraphFilter.of(null, "d", 2, null, null))).containsExactly("d", "b", "c");
+        assertThat(concepts(GraphFilter.of(null, "d", 2, null, null))).containsExactly("d", "c", "b");
         assertThat(concepts(GraphFilter.of(null, "unknown", 2, null, null))).isEmpty();
     }
 
@@ -56,6 +56,23 @@ class ConceptGraphTest {
         assertThat(graph.edges()).containsExactly(new ConceptGraph.Edge("b", "USES", "c", 1));
         assertThat(graph.totalConcepts()).isEqualTo(4);
         assertThat(graph.truncated()).isTrue();
+    }
+
+    @Test
+    void keepsTheGraphConnectedToTheCenter() {
+        List<ConceptLink> links = List.of(
+                new ConceptLink("center", "USES", "bridge", FIRST),
+                new ConceptLink("bridge", "USES", "hub", FIRST),
+                new ConceptLink("hub", "USES", "x", FIRST),
+                new ConceptLink("hub", "USES", "y", FIRST)
+        );
+
+        ConceptGraph limited = ConceptGraph.from(links, GraphFilter.of(null, "center", 2, null, 2));
+        ConceptGraph filtered = ConceptGraph.from(links, GraphFilter.of(3, "center", 2, null, null));
+
+        assertThat(limited.nodes()).extracting(ConceptGraph.Node::concept).containsExactly("center", "bridge");
+        assertThat(limited.edges()).hasSize(1);
+        assertThat(filtered.nodes()).extracting(ConceptGraph.Node::concept).containsExactly("center");
     }
 
     @Test
