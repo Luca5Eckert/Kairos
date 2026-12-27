@@ -6,6 +6,8 @@ import com.kairos.module.context_engine.domain.model.retrieval.seed.ConceptSeedT
 import com.kairos.module.context_engine.domain.model.retrieval.seed.GraphSeed;
 import com.kairos.module.context_engine.domain.model.retrieval.seed.PassageSeedTarget;
 import com.kairos.module.context_engine.domain.model.retrieval.path.PathStep;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalSource;
 
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,8 @@ import java.util.stream.IntStream;
  *
  * <p>Version 2 added the concept path and, in each passage, the source title and chunk index.
  * Snapshots of version 1 are read with an empty path and null in those passage fields.
+ *
+ * <p>Version 3 added the retrieval mode, null in the previous versions.
  */
 public record AnswerSnapshot(
         String retrievalVersion,
@@ -24,9 +28,10 @@ public record AnswerSnapshot(
         List<GraphSeedSnapshot> seeds,
         List<RankedPassageSnapshot> rankedPassages,
         List<ActivatedTripleSnapshot> activatedTriples,
-        List<PathStepSnapshot> path
+        List<PathStepSnapshot> path,
+        String retrievalMode
 ) {
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     public AnswerSnapshot {
         if (retrievalVersion == null || retrievalVersion.isBlank() || parameters == null
@@ -41,6 +46,7 @@ public record AnswerSnapshot(
 
     public static AnswerSnapshot from(
             RetrievalParameters parameters,
+            RetrievalMode retrievalMode,
             List<GraphSeed> seeds,
             List<RankedChunk> rankedChunks,
             Map<UUID, Double> denseScores,
@@ -54,7 +60,8 @@ public record AnswerSnapshot(
                 rankedChunks.stream().map(chunk -> RankedPassageSnapshot.from(chunk, denseScores.get(chunk.chunk().getId()))).toList(),
                 IntStream.range(0, activatedTriples.size())
                         .mapToObj(index -> ActivatedTripleSnapshot.from(activatedTriples.get(index), index)).toList(),
-                path.stream().map(PathStepSnapshot::from).toList()
+                path.stream().map(PathStepSnapshot::from).toList(),
+                retrievalMode.name()
         );
     }
 
@@ -74,7 +81,8 @@ public record AnswerSnapshot(
                                         String sourceTitle, Integer chunkIndex) {
         static RankedPassageSnapshot from(RankedChunk chunk, Double denseScore) {
             return new RankedPassageSnapshot(chunk.chunk().getId(), chunk.chunk().getSource().getId(),
-                    chunk.chunk().getContent(), chunk.rank(), chunk.score(), denseScore, chunk.score(), chunk.source().name(),
+                    chunk.chunk().getContent(), chunk.rank(), chunk.score(), denseScore,
+                    chunk.source() == RetrievalSource.DENSE_FALLBACK ? 0 : chunk.score(), chunk.source().name(),
                     chunk.chunk().getSource().getTitle(), chunk.chunk().getIndex());
         }
     }

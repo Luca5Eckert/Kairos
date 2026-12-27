@@ -20,6 +20,11 @@ import com.kairos.module.context_engine.domain.port.semantic.SemanticSearch;
 import com.kairos.module.context_engine.infrastructure.config.RetrievalProperties;
 import com.kairos.share.security.context.RequestContextProvider;
 import com.kairos.module.context_engine.domain.model.retrieval.path.ConceptPathFinder;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalSource;
+import com.kairos.module.context_engine.domain.model.retrieval.seed.PassageSeedTarget;
+import com.kairos.module.context_engine.domain.model.retrieval.ranking.ScoredPassage;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,6 +36,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.Comparator;
 
 @Component
 @RequiredArgsConstructor
@@ -79,22 +85,46 @@ public class SearchSourceUseCase {
             return SearchResult.empty();
         }
 
-        GraphSearchResult graphResult = knowledgeGraphSearch.expandKnowledge(
-                GraphSearchRequest.from(userId, seeds, retrievalProperties.graphPassageLimit())
-        );
-        List<RankedChunk> chunks = graphResult.scoredPassages().isEmpty()
-                ? List.of()
-                : semanticSearch.hydrateAndRankChunks(graphResult.scoredPassages(), userId);
+        GraphSearchResult graphResult;
+        try {
+            graphResult = knowledgeGraphSearch.expandKnowledge(
+                    GraphSearchRequest.from(userId, seeds, retrievalProperties.graphPassageLimit())
+            );
+        } catch (KnowledgeGraphUnavailableException exception) {
+            return denseFallback(userId, seeds, RetrievalMode.GRAPH_UNAVAILABLE);
+        }
+        if (graphResult.scoredPassages().isEmpty()) {
+            return denseFallback(userId, seeds, RetrievalMode.GRAPH_EMPTY);
+        }
 
+        List<RankedChunk> chunks = semanticSearch.hydrateAndRankChunks(graphResult.scoredPassages(), userId);
         List<KnowledgeTriple> triples = filterActivatedTriples(graphResult.activatedTriples(), chunks);
         return SearchResult.from(triples, chunks, ConceptPathFinder.find(conceptSeeds, triples));
+    }
+
+    /** Ranks by similarity the passages that would start the graph search. */
+    private SearchResult denseFallback(UUID userId, List<GraphSeed> seeds, RetrievalMode mode) {
+        List<ScoredPassage> passages = seeds.stream()
+                .filter(seed -> seed.target() instanceof PassageSeedTarget)
+                .sorted(Comparator.comparingDouble(GraphSeed::weight).reversed())
+                .limit(retrievalProperties.graphPassageLimit())
+                .map(seed -> new ScoredPassage(((PassageSeedTarget) seed.target()).chunkId(), seed.weight()))
+                .toList();
+        if (passages.isEmpty()) {
+            return SearchResult.dense(List.of(), mode);
+        }
+
+        List<RankedChunk> chunks = semanticSearch.hydrateAndRankChunks(passages, userId).stream()
+                .map(chunk -> chunk.withSource(RetrievalSource.DENSE_FALLBACK))
+                .toList();
+        return SearchResult.dense(chunks, mode);
     }
 
     private Answer saveAnswer(Question question, List<GraphSeed> seeds, List<PassageCandidate> candidates, SearchResult result) {
         Map<UUID, Double> denseScores = candidates.stream()
                 .collect(Collectors.toMap(PassageCandidate::chunkId, PassageCandidate::denseScore, (first, ignored) -> first));
         AnswerSnapshot snapshot = AnswerSnapshot.from(
-                parameters(), seeds, result.chunks(), denseScores, result.knowledgeTriples(), result.path()
+                parameters(), result.mode(), seeds, result.chunks(), denseScores, result.knowledgeTriples(), result.path()
         );
 
         Answer answer = Answer.create(question.id(), snapshot);

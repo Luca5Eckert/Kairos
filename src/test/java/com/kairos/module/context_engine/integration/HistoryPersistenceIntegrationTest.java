@@ -79,7 +79,7 @@ class HistoryPersistenceIntegrationTest {
         historyRepository.saveQuestion(foreign);
 
         AnswerSnapshot snapshot = new AnswerSnapshot("hipporag-2",
-                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), List.of());
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), List.of(), "NO_CANDIDATES");
         Answer olderAnswer = new Answer(UUID.randomUUID(), second.id(), 1, snapshot, older);
         Answer newerAnswer = new Answer(UUID.randomUUID(), second.id(), 1, snapshot, newer);
         historyRepository.saveAnswer(olderAnswer);
@@ -109,7 +109,7 @@ class HistoryPersistenceIntegrationTest {
         Question foreign = historyRepository.saveQuestion(Question.create(UUID.randomUUID(), "How does Kafka work?"));
         AnswerSnapshot empty = new AnswerSnapshot("hipporag-2",
                 new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
-                List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), "NO_CANDIDATES");
 
         assertThat(repeated.id()).isEqualTo(stored.id());
         assertThat(foreign.id()).isNotEqualTo(stored.id());

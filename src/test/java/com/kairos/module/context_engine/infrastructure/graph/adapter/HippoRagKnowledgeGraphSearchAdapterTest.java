@@ -9,6 +9,7 @@ import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeG
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphGdsExecutor.WeightedPassageSeed;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.GraphExpansionResult;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.PassageScoringResult;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
 import org.neo4j.driver.exceptions.ClientException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,10 +18,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.neo4j.driver.exceptions.Neo4jException;
+import org.neo4j.driver.exceptions.ServiceUnavailableException;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -47,9 +54,11 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
 
     private HippoRagKnowledgeGraphSearchAdapter adapter;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     @BeforeEach
     void setUp() {
-        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12, 60_000);
+        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12, 60_000, meterRegistry);
     }
 
     @Test
@@ -172,19 +181,28 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
                 .doesNotThrowAnyException();
     }
 
-    @Test
-    @DisplayName("returns empty graph expansion when GDS procedures are unavailable")
-    void missingGdsProceduresReturnEmptyGraphExpansion() {
-        doThrow(new ClientException(
-                "Neo.ClientError.Procedure.ProcedureNotFound",
-                "There is no procedure with the name `gds.graph.project` registered for this database instance."
-        )).when(executor).projectKnowledgeGraph(anyString(), eq(USER_ID));
+    @ParameterizedTest
+    @MethodSource("operationalFailures")
+    @DisplayName("tells that the graph is unavailable when Neo4j or GDS fails")
+    void tellsWhenTheGraphIsUnavailable(Neo4jException failure) {
+        doThrow(failure).when(executor).projectKnowledgeGraph(anyString(), eq(USER_ID));
 
-        GraphSearchResult result = adapter.expandKnowledge(
-                GraphSearchRequest.from(USER_ID, List.of(GraphSeed.passage(UUID.randomUUID(), 0.9)), 20));
+        assertThatThrownBy(() -> adapter.expandKnowledge(
+                GraphSearchRequest.from(USER_ID, List.of(GraphSeed.passage(UUID.randomUUID(), 0.9)), 20)))
+                .isInstanceOf(KnowledgeGraphUnavailableException.class)
+                .hasCause(failure);
 
-        assertThat(result).isEqualTo(GraphSearchResult.empty());
         verify(executor, never()).dropProjectedGraph(anyString());
+        assertThat(meterRegistry.get("kairos.retrieval.graph.unavailable").counter().count()).isEqualTo(1);
+    }
+
+    private static Stream<Neo4jException> operationalFailures() {
+        return Stream.of(
+                new ClientException("Neo.ClientError.Procedure.ProcedureNotFound",
+                        "There is no procedure with the name `gds.graph.project` registered for this database instance."),
+                new ServiceUnavailableException("Unable to connect"),
+                new ClientException("Neo.ClientError.Transaction.TransactionTimedOut", "The transaction has timed out")
+        );
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStat
 import com.kairos.module.context_engine.domain.model.content.reading.ChunkRelation;
 import com.kairos.module.context_engine.domain.model.content.reading.RelatedSource;
 import com.kairos.module.context_engine.domain.model.content.reading.SourceDetails;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -165,7 +166,8 @@ class SourceControllerTest {
     @Test
     void searchSourceContext_usesPostSearchEndpoint() throws Exception {
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of(),
+                RetrievalMode.GRAPH_UNAVAILABLE);
 
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("How does graph retrieval work?")
@@ -183,7 +185,8 @@ class SourceControllerTest {
                 .andExpect(jsonPath("$.knowledgeGraph.length()").value(0))
                 .andExpect(jsonPath("$.chunkContexts.length()").value(0))
                 .andExpect(jsonPath("$.questionId").value(response.questionId().toString()))
-                .andExpect(jsonPath("$.answerId").value(response.answerId().toString()));
+                .andExpect(jsonPath("$.answerId").value(response.answerId().toString()))
+                .andExpect(jsonPath("$.retrievalMode").value("GRAPH_UNAVAILABLE"));
 
         verify(mapper).toContextResponse(result);
     }
@@ -304,7 +307,8 @@ class SourceControllerTest {
     void searchSourceContext_passesExistingQuestionId() throws Exception {
         UUID questionId = UUID.randomUUID();
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of(),
+                RetrievalMode.GRAPH_UNAVAILABLE);
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("Repeat this question") && questionId.equals(query.questionId())
         ))).thenReturn(result);

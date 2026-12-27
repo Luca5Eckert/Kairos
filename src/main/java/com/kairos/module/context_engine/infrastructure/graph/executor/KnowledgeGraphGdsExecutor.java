@@ -2,9 +2,10 @@ package com.kairos.module.context_engine.infrastructure.graph.executor;
 
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.GraphExpansionResult;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.PassageScoringResult;
-import lombok.RequiredArgsConstructor;
 import org.neo4j.driver.Driver;
 import org.springframework.stereotype.Component;
+import org.neo4j.driver.TransactionConfig;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.List;
@@ -12,7 +13,6 @@ import java.util.Map;
 import java.util.UUID;
 
 @Component
-@RequiredArgsConstructor
 public class KnowledgeGraphGdsExecutor {
 
     private static final String PROJECT_KNOWLEDGE_GRAPH = """
@@ -183,6 +183,16 @@ public class KnowledgeGraphGdsExecutor {
             """;
 
     private final Driver neo4jDriver;
+    private final TransactionConfig searchConfig;
+
+    /** @param searchTimeout longest time for each query of a search, so a slow graph does not hold the request */
+    public KnowledgeGraphGdsExecutor(
+            Driver neo4jDriver,
+            @Value("${kairos.graph.search-timeout:10s}") Duration searchTimeout
+    ) {
+        this.neo4jDriver = neo4jDriver;
+        this.searchConfig = TransactionConfig.builder().withTimeout(searchTimeout).build();
+    }
 
     public void projectKnowledgeGraph(String graphName, UUID userId) {
         runWrite(PROJECT_KNOWLEDGE_GRAPH, Map.of(
@@ -215,7 +225,8 @@ public class KnowledgeGraphGdsExecutor {
                     )).list(record -> new PassageScoringResult(
                             nullableString(record.get("chunkId")),
                             record.get("score").isNull() ? 0d : record.get("score").asDouble()
-                    ))
+                    )),
+                    searchConfig
             );
         }
     }
@@ -246,7 +257,8 @@ public class KnowledgeGraphGdsExecutor {
                             nullableString(record.get("chunkId")),
                             record.get("score").isNull()  ? 0d : record.get("score").asDouble(),
                             record.get("weight").isNull() ? 1d : record.get("weight").asDouble()
-                    ))
+                    )),
+                    searchConfig
             );
         }
     }
@@ -272,7 +284,7 @@ public class KnowledgeGraphGdsExecutor {
             session.executeWrite(transaction -> {
                 transaction.run(query, parameters).consume();
                 return null;
-            });
+            }, searchConfig);
         }
     }
 

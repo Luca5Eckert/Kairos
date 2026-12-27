@@ -28,6 +28,8 @@ import com.kairos.share.security.context.RequestContextProvider;
 import com.kairos.module.context_engine.domain.model.history.Question;
 import com.kairos.module.context_engine.domain.model.history.Answer;
 import com.kairos.module.context_engine.domain.model.history.AnswerSnapshot;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.UUID;
@@ -50,6 +54,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
+import static org.assertj.core.api.Assertions.tuple;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SearchSourceUseCase")
@@ -502,23 +507,43 @@ class SearchSourceUseCaseTest {
                 .containsExactly(1, 2);
     }
 
-    @Test
-    @DisplayName("skips hydration and activated triples when graph expansion has no scored passages")
-    void skipsHydrationWhenGraphExpansionHasNoScoredPassages() {
-        UUID seedId = UUID.randomUUID();
-        KnowledgeTriple activatedTriple = triple(seedId);
-
+    @ParameterizedTest
+    @EnumSource(value = RetrievalMode.class, names = {"GRAPH_EMPTY", "GRAPH_UNAVAILABLE"})
+    @DisplayName("ranks by similarity when the graph is empty or unavailable")
+    void ranksBySimilarityWithoutTheGraph(RetrievalMode mode) {
+        UUID bestId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        List<ScoredPassage> passages = List.of(new ScoredPassage(bestId, 0.9), new ScoredPassage(secondId, 0.8));
         when(embeddingPort.embed(SEARCH_TERM)).thenReturn(QUERY_VECTOR);
-        when(semanticSearch.findPassageCandidate(QUERY_VECTOR, userId, 10))
-                .thenReturn(List.of(new PassageCandidate(seedId, 0.9)));
+        when(semanticSearch.findPassageCandidate(QUERY_VECTOR, userId, 10)).thenReturn(List.of(
+                new PassageCandidate(secondId, 0.8), new PassageCandidate(bestId, 0.9),
+                new PassageCandidate(UUID.randomUUID(), 0.2)));
         when(semanticSearch.findTripleCandidates(QUERY_VECTOR, userId, 30)).thenReturn(List.of());
-        when(knowledgeGraphSearch.expandKnowledge(any(GraphSearchRequest.class)))
-                .thenReturn(new GraphSearchResult(List.of(), List.of(activatedTriple)));
+        if (mode == RetrievalMode.GRAPH_EMPTY) {
+            when(knowledgeGraphSearch.expandKnowledge(any())).thenReturn(GraphSearchResult.empty());
+        } else {
+            when(knowledgeGraphSearch.expandKnowledge(any()))
+                    .thenThrow(new KnowledgeGraphUnavailableException("down", null));
+        }
+        when(semanticSearch.hydrateAndRankChunks(passages, userId))
+                .thenReturn(List.of(rankedChunk(bestId, 1, 0.9), rankedChunk(secondId, 2, 0.8)));
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertEmpty(result);
-        verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
+        ArgumentCaptor<Answer> answer = ArgumentCaptor.forClass(Answer.class);
+        verify(historyRepository).saveAnswer(answer.capture());
+        AnswerSnapshot snapshot = answer.getValue().snapshot();
+        assertThat(result.mode()).isEqualTo(mode);
+        assertThat(result.knowledgeTriples()).isEmpty();
+        assertThat(result.chunks()).extracting(RankedChunk::source)
+                .containsExactly(RetrievalSource.DENSE_FALLBACK, RetrievalSource.DENSE_FALLBACK);
+        assertThat(snapshot.retrievalMode()).isEqualTo(mode.name());
+        assertThat(snapshot.seeds()).hasSize(2);
+        assertThat(snapshot.rankedPassages())
+                .extracting(AnswerSnapshot.RankedPassageSnapshot::retrievalSource,
+                        AnswerSnapshot.RankedPassageSnapshot::denseScore,
+                        AnswerSnapshot.RankedPassageSnapshot::graphScore)
+                .containsExactly(tuple("DENSE_FALLBACK", 0.9, 0.0), tuple("DENSE_FALLBACK", 0.8, 0.0));
     }
 
     @Test

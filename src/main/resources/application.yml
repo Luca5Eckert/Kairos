@@ -50,6 +50,10 @@ spring:
     authentication:
       username: ${NEO4J_USER:neo4j}
       password: ${NEO4J_PASSWORD}
+    connection-timeout: ${NEO4J_CONNECTION_TIMEOUT:5s}
+    max-transaction-retry-time: ${NEO4J_MAX_RETRY_TIME:5s}
+    pool:
+      connection-acquisition-timeout: ${NEO4J_ACQUISITION_TIMEOUT:5s}
 
 
 management:
@@ -89,6 +93,7 @@ kairos:
       max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
       min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}
   graph:
+    search-timeout: ${KAIROS_GRAPH_SEARCH_TIMEOUT:10s}
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}
 

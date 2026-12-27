@@ -265,7 +265,7 @@ class PostgresPersistenceIntegrationTest {
         Question question = new Question(
                 UUID.randomUUID(), userId, "How does retrieval work?", Instant.now().truncatedTo(ChronoUnit.MICROS));
         AnswerSnapshot snapshot = new AnswerSnapshot("hipporag-2",
-                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), List.of());
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), List.of(), "NO_CANDIDATES");
         Answer first = Answer.create(question.id(), snapshot);
         Answer second = Answer.create(question.id(), snapshot);
 

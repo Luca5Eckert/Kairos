@@ -18,6 +18,7 @@ import org.neo4j.driver.Session;
 import org.neo4j.driver.TransactionCallback;
 import org.neo4j.driver.TransactionContext;
 import org.neo4j.driver.Values;
+import org.neo4j.driver.TransactionConfig;
 
 import java.time.Duration;
 import java.util.List;
@@ -55,18 +56,21 @@ class KnowledgeGraphGdsExecutorTest {
     @Mock
     private Record record;
 
+    private static final TransactionConfig SEARCH_CONFIG =
+            TransactionConfig.builder().withTimeout(Duration.ofSeconds(10)).build();
+
     private KnowledgeGraphGdsExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new KnowledgeGraphGdsExecutor(neo4jDriver);
+        executor = new KnowledgeGraphGdsExecutor(neo4jDriver, Duration.ofSeconds(10));
         when(neo4jDriver.session()).thenReturn(session);
     }
 
     @Test
     @DisplayName("projectKnowledgeGraph executes the expected GDS projection query")
     void projectKnowledgeGraphExecutesProjectionQuery() {
-        executeWriteCallback();
+        executeSearchWriteCallback();
         when(transactionContext.run(anyString(), anyMap())).thenReturn(result);
 
         executor.projectKnowledgeGraph("hipporag-123", USER_ID);
@@ -209,7 +213,14 @@ class KnowledgeGraphGdsExecutorTest {
         doAnswer(invocation -> {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.execute(transactionContext);
-        }).when(session).executeRead(any());
+        }).when(session).executeRead(any(), eq(SEARCH_CONFIG));
+    }
+
+    private void executeSearchWriteCallback() {
+        doAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.execute(transactionContext);
+        }).when(session).executeWrite(any(), eq(SEARCH_CONFIG));
     }
 
     private void executeWriteCallback() {

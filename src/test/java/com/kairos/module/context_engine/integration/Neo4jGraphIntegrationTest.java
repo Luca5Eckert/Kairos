@@ -6,9 +6,9 @@ import com.kairos.module.context_engine.domain.model.retrieval.graph.GraphSearch
 import com.kairos.module.context_engine.domain.model.retrieval.seed.GraphSeed;
 import com.kairos.module.context_engine.infrastructure.graph.adapter.HippoRagKnowledgeGraphSearchAdapter;
 import com.kairos.module.context_engine.infrastructure.graph.adapter.KnowledgeGraphStoreAdapter;
-import com.kairos.module.context_engine.domain.model.retrieval.graph.GraphSearchResult;
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphGdsExecutor;
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphMutationExecutor;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.neo4j.driver.AuthTokens;
@@ -21,9 +21,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Duration;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers(disabledWithoutDocker = true)
 class Neo4jGraphIntegrationTest {
@@ -77,14 +80,15 @@ class Neo4jGraphIntegrationTest {
     }
 
     @Test
-    void returnsEmptyExpansionAndCleansUpPredictablyWhenGdsIsUnavailable() {
+    void tellsThatTheGraphIsUnavailableAndCleansUpPredictablyWhenGdsIsUnavailable() {
         UUID userId = UUID.randomUUID();
         UUID chunkId = UUID.randomUUID();
-        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000);
+        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000, new SimpleMeterRegistry());
 
-        assertThat(search.expandKnowledge(GraphSearchRequest.from(userId, List.of(GraphSeed.passage(chunkId, 1.0)), 10)))
-                .isEqualTo(GraphSearchResult.empty());
+        assertThatThrownBy(() -> search.expandKnowledge(
+                GraphSearchRequest.from(userId, List.of(GraphSeed.passage(chunkId, 1.0)), 10)))
+                .isInstanceOf(KnowledgeGraphUnavailableException.class);
         assertThatCode(search::cleanupOrphanProjections).doesNotThrowAnyException();
     }
 
