@@ -303,6 +303,7 @@ components:
         chunkContexts: { type: array, items: { $ref: '#/components/schemas/Chunk' } }
         questionId: { type: string, format: uuid }
         answerId: { type: string, format: uuid }
+        retrievalMode: { type: string, enum: [GRAPH, GRAPH_EMPTY, GRAPH_UNAVAILABLE, NO_CANDIDATES], description: GRAPH_EMPTY and GRAPH_UNAVAILABLE return chunks ranked only by similarity }
         path: { type: array, description: Path between the concepts of the question; empty when there is none, items: { $ref: '#/components/schemas/PathStep' } }
     UploadedSource:
       type: object
@@ -461,6 +462,7 @@ components:
         rankedPassages: { type: array, items: { $ref: '#/components/schemas/RankedPassage' } }
         activatedTriples: { type: array, items: { $ref: '#/components/schemas/ActivatedTriple' } }
         path: { type: array, items: { $ref: '#/components/schemas/PathStep' } }
+        retrievalMode: { type: [string, 'null'], description: Null in answers of schema version 1 or 2 }
     Answer:
       type: object
       properties:
