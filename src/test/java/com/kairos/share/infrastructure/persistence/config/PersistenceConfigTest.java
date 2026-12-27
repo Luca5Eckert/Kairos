@@ -14,6 +14,7 @@ import com.kairos.module.context_engine.infrastructure.relational.repository.sou
 import com.kairos.module.context_engine.infrastructure.relational.repository.triple.JpaTripleRepository;
 import com.kairos.module.user.infrastructure.persistence.entity.UserEntity;
 import com.kairos.module.user.infrastructure.persistence.repository.UserEntityJpaRepository;
+import com.kairos.module.context_engine.infrastructure.relational.repository.knowledge.JpaKnowledgeReadRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -41,7 +42,8 @@ class PersistenceConfigTest {
                         JpaSourceRepository.class,
                         JpaTripleRepository.class,
                         JpaQuestionRepository.class,
-                        JpaAnswerRepository.class
+                        JpaAnswerRepository.class,
+                        JpaKnowledgeReadRepository.class
                 );
 
         assertThat(entityScan).isNotNull();
