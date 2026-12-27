@@ -122,7 +122,7 @@ class KnowledgeGraphGdsExecutorTest {
                 .containsEntry("graphName", "hipporag-123")
                 .containsEntry("userId", USER_ID.toString())
                 .containsEntry("passageSeeds", List.of(Map.of("chunkId", "passage-1", "weight", 0.91)))
-                .containsEntry("conceptSeeds", List.of(Map.of("name", "Concept", "weight", 0.8)))
+                .containsEntry("conceptSeeds", List.of(Map.of("name", "concept", "weight", 0.8)))
                 .containsEntry("maxIterations", 20L)
                 .containsEntry("dampingFactor", 0.85)
                 .containsEntry("scoreThreshold", 0.001)
@@ -170,13 +170,13 @@ class KnowledgeGraphGdsExecutorTest {
         assertThat(queryCaptor.getValue()).contains("sourceNodes: [sourceSeed.nodeId]");
         assertThat(queryCaptor.getValue()).contains("sum(score * sourceSeed.weight) AS score");
         assertThat(queryCaptor.getValue()).contains("relationshipWeightProperty: 'weight'");
-        assertThat(queryCaptor.getValue()).contains("r.chunk_id              AS chunkId");
+        assertThat(queryCaptor.getValue()).contains("coalesce(r.subject_name, phrase.name) AS subject");
         assertThat(queryCaptor.getValue()).doesNotContain("LIMIT $limit");
         assertThat(paramsCaptor.getValue())
                 .containsEntry("graphName", "hipporag-123")
                 .containsEntry("userId", USER_ID.toString())
                 .containsEntry("passageSeeds", List.of(Map.of("chunkId", "passage-1", "weight", 0.91)))
-                .containsEntry("conceptSeeds", List.of(Map.of("name", "Concept", "weight", 0.8)))
+                .containsEntry("conceptSeeds", List.of(Map.of("name", "concept", "weight", 0.8)))
                 .containsEntry("maxIterations", 15L)
                 .containsEntry("dampingFactor", 0.9)
                 .containsEntry("scoreThreshold", 0.01);

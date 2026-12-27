@@ -11,10 +11,11 @@ CREATE TABLE concept_mentions (
 CREATE INDEX idx_concept_mentions_chunk_id ON concept_mentions (chunk_id);
 
 -- Concepts that differ only in case are the same. Each user sees the spelling most used in their sources.
+-- The C collation puts the uppercase spelling first on a tie, whatever the locale of the database.
 CREATE VIEW concept_names AS
 SELECT user_id,
-       lower(name)                              AS concept_key,
-       mode() WITHIN GROUP (ORDER BY name)      AS name
+       lower(name) AS concept_key,
+       (mode() WITHIN GROUP (ORDER BY name COLLATE "C")) COLLATE "default" AS name
 FROM (
     SELECT s.author_id AS user_id, btrim(written.name) AS name
     FROM triples t
