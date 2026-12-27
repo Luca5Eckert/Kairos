@@ -34,6 +34,15 @@ class ConceptMentionFinderTest {
     }
 
     @Test
+    void doesNotConfuseAnAcronymWithACommonWord() {
+        String content = "A IA aprende. Ele ia sair, e os processos usam o OS.";
+
+        List<ConceptMention> mentions = ConceptMentionFinder.find(content, List.of(triple("IA", "IA", "OS", "OS")));
+
+        assertThat(mentions).containsExactly(new ConceptMention("ia", 2, 4), new ConceptMention("os", 49, 51));
+    }
+
+    @Test
     void usesOneKeyForSpellingsThatDifferOnlyInCase() {
         List<ConceptMention> mentions = ConceptMentionFinder.find("Kafka usa log", List.of(
                 triple("Kafka", "Kafka", "log", "log"), triple("kafka", "Kafka", "log", "log")));

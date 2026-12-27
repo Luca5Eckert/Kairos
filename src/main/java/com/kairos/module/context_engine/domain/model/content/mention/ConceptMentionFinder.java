@@ -19,7 +19,8 @@ public final class ConceptMentionFinder {
     }
 
     /**
-     * Looks for whole words, ignoring case and line breaks.
+     * Looks for whole words, ignoring line breaks. Case is ignored too, except in concepts written with uppercase
+     * letters: they are proper nouns or acronyms, and "IA" is not the word "ia".
      *
      * @return the mentions in reading order, without the ones that are not in the text
      */
@@ -41,17 +42,17 @@ public final class ConceptMentionFinder {
             return Stream.empty();
         }
         String key = Concept.create(concept).key();
-        return pattern(mention).matcher(content).results()
+        return pattern(mention, concept.equals(key)).matcher(content).results()
                 .map(match -> new ConceptMention(key, match.start(), match.end()));
     }
 
-    private static Pattern pattern(String mention) {
+    private static Pattern pattern(String mention, boolean ignoreCase) {
         String words = Arrays.stream(mention.strip().split("\\s+"))
                 .map(Pattern::quote)
                 .collect(Collectors.joining("\\s+"));
         return Pattern.compile(
                 "(?<!" + WORD_CHARACTER + ")" + words + "(?!" + WORD_CHARACTER + ")",
-                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                ignoreCase ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0
         );
     }
 }
