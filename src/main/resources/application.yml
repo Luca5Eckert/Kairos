@@ -96,6 +96,9 @@ kairos:
     search-timeout: ${KAIROS_GRAPH_SEARCH_TIMEOUT:10s}
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}
+  security:
+    cors:
+      allowed-origins: ${KAIROS_CORS_ALLOWED_ORIGINS:}
 
 auth:
   session:

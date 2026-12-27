@@ -111,6 +111,7 @@ kairos:
 | `NEO4J_MAX_RETRY_TIME` | `5s` | How long a failed Neo4j transaction is retried, in searches and in ingestion |
 | `KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS` | `600000` | Interval between cleanups of leftover GDS projections |
 | `KAIROS_GRAPH_ORPHAN_MIN_AGE_MS` | `600000` | Minimum age of a projection before cleanup. Keep it above the longest search |
+| `KAIROS_CORS_ALLOWED_ORIGINS` | empty (`http://localhost:3000,http://localhost:5173` in the `local` profile) | Origins of the web clients, separated by comma. Empty disables CORS, so only same-origin pages can call the API. `*` is rejected. When set, include every origin used, even behind a proxy |
 | `KAIROS_API_DOCS_ENABLED` | `false` (`true` in the `local` profile) | Expose `/api-docs/openapi.yaml` and `/swagger-ui` without authentication; the UI loads pinned assets from jsDelivr |
 
 ## Graph Search
