@@ -15,6 +15,8 @@ import com.kairos.module.context_engine.infrastructure.relational.repository.tri
 import com.kairos.module.user.infrastructure.persistence.entity.UserEntity;
 import com.kairos.module.user.infrastructure.persistence.repository.UserEntityJpaRepository;
 import com.kairos.module.context_engine.infrastructure.relational.repository.knowledge.JpaKnowledgeReadRepository;
+import com.kairos.module.context_engine.infrastructure.relational.entity.ConceptMentionEntity;
+import com.kairos.module.context_engine.infrastructure.relational.repository.mention.JpaConceptMentionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -43,7 +45,8 @@ class PersistenceConfigTest {
                         JpaTripleRepository.class,
                         JpaQuestionRepository.class,
                         JpaAnswerRepository.class,
-                        JpaKnowledgeReadRepository.class
+                        JpaKnowledgeReadRepository.class,
+                        JpaConceptMentionRepository.class
                 );
 
         assertThat(entityScan).isNotNull();
@@ -54,7 +57,8 @@ class PersistenceConfigTest {
                         SourceEntity.class,
                         TripleEntity.class,
                         QuestionEntity.class,
-                        AnswerEntity.class
+                        AnswerEntity.class,
+                        ConceptMentionEntity.class
                 );
 
         assertThat(neo4jRepositories).isNotNull();

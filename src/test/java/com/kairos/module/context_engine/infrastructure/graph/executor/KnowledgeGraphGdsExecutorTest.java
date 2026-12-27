@@ -18,6 +18,7 @@ import org.neo4j.driver.Session;
 import org.neo4j.driver.TransactionCallback;
 import org.neo4j.driver.TransactionContext;
 import org.neo4j.driver.Values;
+import org.neo4j.driver.TransactionConfig;
 
 import java.time.Duration;
 import java.util.List;
@@ -55,18 +56,21 @@ class KnowledgeGraphGdsExecutorTest {
     @Mock
     private Record record;
 
+    private static final TransactionConfig SEARCH_CONFIG =
+            TransactionConfig.builder().withTimeout(Duration.ofSeconds(10)).build();
+
     private KnowledgeGraphGdsExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new KnowledgeGraphGdsExecutor(neo4jDriver);
+        executor = new KnowledgeGraphGdsExecutor(neo4jDriver, Duration.ofSeconds(10));
         when(neo4jDriver.session()).thenReturn(session);
     }
 
     @Test
     @DisplayName("projectKnowledgeGraph executes the expected GDS projection query")
     void projectKnowledgeGraphExecutesProjectionQuery() {
-        executeWriteCallback();
+        executeSearchWriteCallback();
         when(transactionContext.run(anyString(), anyMap())).thenReturn(result);
 
         executor.projectKnowledgeGraph("hipporag-123", USER_ID);
@@ -122,7 +126,7 @@ class KnowledgeGraphGdsExecutorTest {
                 .containsEntry("graphName", "hipporag-123")
                 .containsEntry("userId", USER_ID.toString())
                 .containsEntry("passageSeeds", List.of(Map.of("chunkId", "passage-1", "weight", 0.91)))
-                .containsEntry("conceptSeeds", List.of(Map.of("name", "Concept", "weight", 0.8)))
+                .containsEntry("conceptSeeds", List.of(Map.of("name", "concept", "weight", 0.8)))
                 .containsEntry("maxIterations", 20L)
                 .containsEntry("dampingFactor", 0.85)
                 .containsEntry("scoreThreshold", 0.001)
@@ -170,13 +174,13 @@ class KnowledgeGraphGdsExecutorTest {
         assertThat(queryCaptor.getValue()).contains("sourceNodes: [sourceSeed.nodeId]");
         assertThat(queryCaptor.getValue()).contains("sum(score * sourceSeed.weight) AS score");
         assertThat(queryCaptor.getValue()).contains("relationshipWeightProperty: 'weight'");
-        assertThat(queryCaptor.getValue()).contains("r.chunk_id              AS chunkId");
+        assertThat(queryCaptor.getValue()).contains("coalesce(r.subject_name, phrase.name) AS subject");
         assertThat(queryCaptor.getValue()).doesNotContain("LIMIT $limit");
         assertThat(paramsCaptor.getValue())
                 .containsEntry("graphName", "hipporag-123")
                 .containsEntry("userId", USER_ID.toString())
                 .containsEntry("passageSeeds", List.of(Map.of("chunkId", "passage-1", "weight", 0.91)))
-                .containsEntry("conceptSeeds", List.of(Map.of("name", "Concept", "weight", 0.8)))
+                .containsEntry("conceptSeeds", List.of(Map.of("name", "concept", "weight", 0.8)))
                 .containsEntry("maxIterations", 15L)
                 .containsEntry("dampingFactor", 0.9)
                 .containsEntry("scoreThreshold", 0.01);
@@ -209,7 +213,14 @@ class KnowledgeGraphGdsExecutorTest {
         doAnswer(invocation -> {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.execute(transactionContext);
-        }).when(session).executeRead(any());
+        }).when(session).executeRead(any(), eq(SEARCH_CONFIG));
+    }
+
+    private void executeSearchWriteCallback() {
+        doAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.execute(transactionContext);
+        }).when(session).executeWrite(any(), eq(SEARCH_CONFIG));
     }
 
     private void executeWriteCallback() {

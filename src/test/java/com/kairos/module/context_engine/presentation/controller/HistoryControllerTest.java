@@ -69,7 +69,7 @@ class HistoryControllerTest {
     void returnsCompleteAnswerSnapshotFromDedicatedEndpoint() throws Exception {
         UUID answerId = UUID.randomUUID();
         var snapshot = new AnswerSnapshot("hipporag-2",
-                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), null);
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), null, null);
         when(getAnswer.execute(answerId)).thenReturn(new Answer(answerId, UUID.randomUUID(), 1, snapshot,
                 Instant.parse("2026-01-02T00:00:00Z")));
 
@@ -107,7 +107,7 @@ class HistoryControllerTest {
                 .toList();
         var snapshot = new AnswerSnapshot("hipporag-2",
                 new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
-                List.of(), passages, List.of(), List.of());
+                List.of(), passages, List.of(), List.of(), "GRAPH");
         return new Answer(UUID.randomUUID(), questionId, 2, snapshot, Instant.parse(createdAt));
     }
 

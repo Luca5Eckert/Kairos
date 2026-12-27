@@ -15,15 +15,17 @@ public record SourceDetails(
         SourceProgressUpload progress,
         List<Chunk> chunks,
         Map<UUID, List<ChunkRelation>> relationsByChunk,
+        Map<UUID, List<ChunkMention>> mentionsByChunk,
         List<RelatedSource> relatedSources
 ) {
 
     public static SourceDetails from(Source source, List<Chunk> chunks, List<ChunkRelation> relations,
-                                     List<RelatedSource> relatedSources) {
+                                     List<ChunkMention> mentions, List<RelatedSource> relatedSources) {
         return new SourceDetails(
                 SourceProgressUpload.of(source, chunks),
                 chunks.stream().sorted(Comparator.comparingInt(Chunk::getIndex)).toList(),
                 relations.stream().collect(Collectors.groupingBy(ChunkRelation::chunkId)),
+                mentions.stream().collect(Collectors.groupingBy(ChunkMention::chunkId)),
                 relatedSources
         );
     }
@@ -34,5 +36,9 @@ public record SourceDetails(
 
     public List<ChunkRelation> relationsOf(Chunk chunk) {
         return relationsByChunk.getOrDefault(chunk.getId(), List.of());
+    }
+
+    public List<ChunkMention> mentionsOf(Chunk chunk) {
+        return mentionsByChunk.getOrDefault(chunk.getId(), List.of());
     }
 }

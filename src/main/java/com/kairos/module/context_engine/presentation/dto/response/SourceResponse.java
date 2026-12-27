@@ -6,6 +6,7 @@ import com.kairos.module.context_engine.domain.model.content.reading.ChunkRelati
 import com.kairos.module.context_engine.domain.model.content.reading.RelatedSource;
 import com.kairos.module.context_engine.domain.model.content.reading.SourceDetails;
 import com.kairos.module.context_engine.domain.model.progress.SourceProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkMention;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,7 +30,7 @@ public record SourceResponse(
                 details.source().getCreatedAt(),
                 details.progress().status(),
                 details.chunks().stream()
-                        .map(chunk -> SourceChunkResponse.of(chunk, details.relationsOf(chunk)))
+                        .map(chunk -> SourceChunkResponse.of(chunk, details.relationsOf(chunk), details.mentionsOf(chunk)))
                         .toList(),
                 details.relatedSources().stream().map(RelatedSourceResponse::of).toList()
         );
@@ -42,9 +43,10 @@ public record SourceResponse(
             Integer startOffset,
             Integer endOffset,
             ChunkProcessingStatus status,
-            List<KnowledgeTripleResponse> triples
+            List<KnowledgeTripleResponse> triples,
+            List<MentionResponse> mentions
     ) {
-        static SourceChunkResponse of(Chunk chunk, List<ChunkRelation> relations) {
+        static SourceChunkResponse of(Chunk chunk, List<ChunkRelation> relations, List<ChunkMention> mentions) {
             return new SourceChunkResponse(
                     chunk.getId(),
                     chunk.getIndex(),
@@ -55,8 +57,15 @@ public record SourceResponse(
                     relations.stream()
                             .map(relation -> new KnowledgeTripleResponse(
                                     relation.subject(), relation.predicate(), relation.object(), relation.chunkId()))
-                            .toList()
+                            .toList(),
+                    mentions.stream().map(MentionResponse::of).toList()
             );
+        }
+    }
+
+    public record MentionResponse(String concept, int startOffset, int endOffset) {
+        static MentionResponse of(ChunkMention mention) {
+            return new MentionResponse(mention.concept(), mention.startOffset(), mention.endOffset());
         }
     }
 

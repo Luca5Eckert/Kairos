@@ -1,3 +1,6 @@
 kairos:
   api-docs:
     enabled: true
+  security:
+    cors:
+      allowed-origins: ${KAIROS_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
