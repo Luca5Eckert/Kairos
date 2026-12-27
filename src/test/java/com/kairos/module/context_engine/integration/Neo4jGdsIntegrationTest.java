@@ -22,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,8 +55,8 @@ class Neo4jGdsIntegrationTest {
         UUID chunkA = UUID.randomUUID();
         UUID chunkB = UUID.randomUUID();
         KnowledgeGraphStoreAdapter store = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver()));
-        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001, 600_000);
+        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001, 600_000, Duration.ofSeconds(30), new SimpleMeterRegistry());
 
         store.saveAllForChunk(chunkA, userA, List.of(KnowledgeTriple.create(
                 "Spring", "USES", "Postgres", Passage.fromChunkId(chunkA), 1.0
@@ -87,7 +88,7 @@ class Neo4jGdsIntegrationTest {
         UUID chunkId = UUID.randomUUID();
         new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver())).saveAllForChunk(chunkId, userId,
                 List.of(KnowledgeTriple.create("Outbox", "USES", "Relay", Passage.fromChunkId(chunkId), 1.0)));
-        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
+        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
         String graphName = "hipporag-" + UUID.randomUUID();
         executor.projectKnowledgeGraph(graphName, userId);
 

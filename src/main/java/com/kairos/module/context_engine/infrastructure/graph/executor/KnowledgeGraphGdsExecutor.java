@@ -2,9 +2,11 @@ package com.kairos.module.context_engine.infrastructure.graph.executor;
 
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.GraphExpansionResult;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.PassageScoringResult;
-import lombok.RequiredArgsConstructor;
+import com.kairos.module.context_engine.domain.model.knowledge.Concept;
 import org.neo4j.driver.Driver;
 import org.springframework.stereotype.Component;
+import org.neo4j.driver.TransactionConfig;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.List;
@@ -12,7 +14,6 @@ import java.util.Map;
 import java.util.UUID;
 
 @Component
-@RequiredArgsConstructor
 public class KnowledgeGraphGdsExecutor {
 
     private static final String PROJECT_KNOWLEDGE_GRAPH = """
@@ -158,12 +159,12 @@ public class KnowledgeGraphGdsExecutor {
             WHERE r.user_id = $userId
 
             RETURN
-                phrase.name             AS subject,
-                r.predicate             AS predicate,
-                target.name             AS object,
-                r.chunk_id              AS chunkId,
-                score                   AS score,
-                coalesce(r.weight, 1.0) AS weight
+                coalesce(r.subject_name, phrase.name) AS subject,
+                r.predicate                           AS predicate,
+                coalesce(r.object_name, target.name)  AS object,
+                r.chunk_id                            AS chunkId,
+                score                                 AS score,
+                coalesce(r.weight, 1.0)               AS weight
             ORDER BY score DESC
             """;
 
@@ -183,6 +184,16 @@ public class KnowledgeGraphGdsExecutor {
             """;
 
     private final Driver neo4jDriver;
+    private final TransactionConfig searchConfig;
+
+    /** @param searchTimeout longest time for each query, so Neo4j also stops the work of a search that gave up */
+    public KnowledgeGraphGdsExecutor(
+            Driver neo4jDriver,
+            @Value("${kairos.graph.search-timeout:10s}") Duration searchTimeout
+    ) {
+        this.neo4jDriver = neo4jDriver;
+        this.searchConfig = TransactionConfig.builder().withTimeout(searchTimeout).build();
+    }
 
     public void projectKnowledgeGraph(String graphName, UUID userId) {
         runWrite(PROJECT_KNOWLEDGE_GRAPH, Map.of(
@@ -215,7 +226,8 @@ public class KnowledgeGraphGdsExecutor {
                     )).list(record -> new PassageScoringResult(
                             nullableString(record.get("chunkId")),
                             record.get("score").isNull() ? 0d : record.get("score").asDouble()
-                    ))
+                    )),
+                    searchConfig
             );
         }
     }
@@ -246,7 +258,8 @@ public class KnowledgeGraphGdsExecutor {
                             nullableString(record.get("chunkId")),
                             record.get("score").isNull()  ? 0d : record.get("score").asDouble(),
                             record.get("weight").isNull() ? 1d : record.get("weight").asDouble()
-                    ))
+                    )),
+                    searchConfig
             );
         }
     }
@@ -272,7 +285,7 @@ public class KnowledgeGraphGdsExecutor {
             session.executeWrite(transaction -> {
                 transaction.run(query, parameters).consume();
                 return null;
-            });
+            }, searchConfig);
         }
     }
 
@@ -292,7 +305,7 @@ public class KnowledgeGraphGdsExecutor {
     private List<Map<String, Object>> toConceptSeedParams(List<WeightedConceptSeed> seeds) {
         return seeds.stream()
                 .map(seed -> Map.<String, Object>of(
-                        "name", seed.name(),
+                        "name", Concept.create(seed.name()).key(),
                         "weight", seed.weight()
                 ))
                 .toList();

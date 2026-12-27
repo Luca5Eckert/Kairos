@@ -30,11 +30,18 @@ public interface JpaAnswerRepository extends JpaRepository<AnswerEntity, UUID> {
             """)
     Page<AnswerEntity> findPageByQuestionIdAndUserId(UUID questionId, UUID userId, Pageable pageable);
 
-    /** Tells, for each question, whether its latest answer has any passage. */
+    /**
+     * Tells, for each question, whether its latest answer has any passage. Returns null when it has none because
+     * the graph was unavailable, since that does not mean the sources have no answer.
+     */
     @Query(value = """
             select distinct on (a.question_id)
                    a.question_id as questionId,
-                   jsonb_array_length(a.snapshot -> 'rankedPassages') > 0 as answered
+                   case
+                       when jsonb_array_length(a.snapshot -> 'rankedPassages') > 0 then true
+                       when a.snapshot ->> 'retrievalMode' = 'GRAPH_UNAVAILABLE' then null
+                       else false
+                   end as answered
             from answers a
             where a.question_id in (:questionIds)
             order by a.question_id, a.created_at desc, a.id desc

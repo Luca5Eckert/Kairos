@@ -64,6 +64,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Duration;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -162,11 +164,13 @@ class RetrievalQualityRegressionIntegrationTest {
 
         var graphStore = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver));
         graphSearch = new HippoRagKnowledgeGraphSearchAdapter(
-                new KnowledgeGraphGdsExecutor(driver),
+                new KnowledgeGraphGdsExecutor(driver, Duration.ofSeconds(30)),
                 20,
                 0.85d,
                 0.001d,
-                600_000L
+                600_000L,
+                Duration.ofSeconds(30),
+                new SimpleMeterRegistry()
         );
 
         Source source = new Source(

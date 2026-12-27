@@ -25,14 +25,16 @@ public record AnswerHistoryResponse(
             List<GraphSeedResponse> seeds,
             List<RankedPassageResponse> rankedPassages,
             List<ActivatedTripleResponse> activatedTriples,
-            List<PathStepResponse> path
+            List<PathStepResponse> path,
+            String retrievalMode
     ) {
         static AnswerSnapshotResponse of(AnswerSnapshot snapshot) {
             return new AnswerSnapshotResponse(snapshot.retrievalVersion(), RetrievalParametersResponse.of(snapshot.parameters()),
                     snapshot.seeds().stream().map(GraphSeedResponse::of).toList(),
                     snapshot.rankedPassages().stream().map(RankedPassageResponse::of).toList(),
                     snapshot.activatedTriples().stream().map(ActivatedTripleResponse::of).toList(),
-                    snapshot.path().stream().map(PathStepResponse::of).toList());
+                    snapshot.path().stream().map(PathStepResponse::of).toList(),
+                    snapshot.retrievalMode());
         }
     }
 

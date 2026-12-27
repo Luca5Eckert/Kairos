@@ -82,6 +82,27 @@ kairos:
     recognition-seed-limit: ${KAIROS_RECOGNITION_SEED_LIMIT:10}
     seed-min-score: ${KAIROS_SEED_MIN_SCORE:0.45}
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
+    max-question-length: ${KAIROS_MAX_QUESTION_LENGTH:1000}
+  rate-limit:
+    enabled: ${KAIROS_RATE_LIMIT_ENABLED:true}
+    auth:
+      capacity: ${KAIROS_RATE_LIMIT_AUTH_CAPACITY:10}
+      period: ${KAIROS_RATE_LIMIT_AUTH_PERIOD:1m}
+    upload:
+      capacity: ${KAIROS_RATE_LIMIT_UPLOAD_CAPACITY:60}
+      period: ${KAIROS_RATE_LIMIT_UPLOAD_PERIOD:1h}
+    search:
+      capacity: ${KAIROS_RATE_LIMIT_SEARCH_CAPACITY:20}
+      period: ${KAIROS_RATE_LIMIT_SEARCH_PERIOD:1m}
+    read:
+      capacity: ${KAIROS_RATE_LIMIT_READ_CAPACITY:300}
+      period: ${KAIROS_RATE_LIMIT_READ_PERIOD:1m}
+  limits:
+    max-body-size: ${KAIROS_MAX_BODY_SIZE:1MB}
+    max-title-length: ${KAIROS_MAX_TITLE_LENGTH:200}
+    max-content-length: ${KAIROS_MAX_CONTENT_LENGTH:200000}
+    max-chunks: ${KAIROS_MAX_CHUNKS:300}
+    max-sources-per-user: ${KAIROS_MAX_SOURCES_PER_USER:1000}
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
@@ -89,8 +110,12 @@ kairos:
       max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
       min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}
   graph:
+    search-timeout: ${KAIROS_GRAPH_SEARCH_TIMEOUT:10s}
     orphan-cleanup-interval-ms: ${KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS:600000}
     orphan-min-age-ms: ${KAIROS_GRAPH_ORPHAN_MIN_AGE_MS:600000}
+  security:
+    cors:
+      allowed-origins: ${KAIROS_CORS_ALLOWED_ORIGINS:}
 
 auth:
   session:

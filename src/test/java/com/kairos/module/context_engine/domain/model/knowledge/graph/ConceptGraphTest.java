@@ -43,6 +43,14 @@ class ConceptGraphTest {
     }
 
     @Test
+    void findsTheCenterIgnoringCaseAndKeepsItsSpelling() {
+        ConceptGraph graph = ConceptGraph.from(
+                List.of(new ConceptLink("Kafka", "usa", "log", FIRST)), GraphFilter.of(null, "KAFKA", null, null, null));
+
+        assertThat(graph.nodes()).extracting(ConceptGraph.Node::concept).containsExactly("Kafka", "log");
+    }
+
+    @Test
     void filtersByDegreeAndSource() {
         assertThat(concepts(GraphFilter.of(2, null, null, null, null))).containsExactly("b", "c");
         assertThat(concepts(GraphFilter.of(null, null, null, SECOND, null))).containsExactly("a", "b");

@@ -19,6 +19,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.config.annotation.web.configurers.CorsConfigurer;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -27,9 +31,10 @@ import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.time.Duration;
 
 @Configuration
-@EnableConfigurationProperties(AuthProperties.class)
+@EnableConfigurationProperties({AuthProperties.class, CorsProperties.class})
 public class AuthSecurityConfiguration {
 
     @Bean
@@ -38,10 +43,11 @@ public class AuthSecurityConfiguration {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties properties,
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthProperties properties, CorsProperties corsProperties,
                                                   @org.springframework.beans.factory.annotation.Value("${kairos.api-docs.enabled:false}") boolean apiDocsEnabled) {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> configureCors(cors, corsProperties))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
@@ -56,6 +62,24 @@ public class AuthSecurityConfiguration {
                         )
                 )
                 .build();
+    }
+
+    private static void configureCors(CorsConfigurer<HttpSecurity> cors, CorsProperties properties) {
+        if (properties.allowedOrigins().isEmpty()) {
+            cors.disable();
+            return;
+        }
+
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(properties.allowedOrigins());
+        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH"));
+        configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        configuration.setExposedHeaders(List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER));
+        configuration.setMaxAge(Duration.ofHours(1));
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        cors.configurationSource(source);
     }
 
     @Bean

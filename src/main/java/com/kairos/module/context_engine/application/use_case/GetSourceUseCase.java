@@ -33,6 +33,7 @@ public class GetSourceUseCase {
                 source,
                 chunkRepository.findAllBySourceId(sourceId),
                 knowledgeReadRepository.findRelationsBySourceId(userId, sourceId),
+                knowledgeReadRepository.findMentionsBySourceId(userId, sourceId),
                 knowledgeReadRepository.findRelatedSources(userId, sourceId, RELATED_SOURCE_LIMIT)
         );
     }

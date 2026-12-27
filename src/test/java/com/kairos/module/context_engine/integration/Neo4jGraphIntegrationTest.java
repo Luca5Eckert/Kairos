@@ -6,9 +6,9 @@ import com.kairos.module.context_engine.domain.model.retrieval.graph.GraphSearch
 import com.kairos.module.context_engine.domain.model.retrieval.seed.GraphSeed;
 import com.kairos.module.context_engine.infrastructure.graph.adapter.HippoRagKnowledgeGraphSearchAdapter;
 import com.kairos.module.context_engine.infrastructure.graph.adapter.KnowledgeGraphStoreAdapter;
-import com.kairos.module.context_engine.domain.model.retrieval.graph.GraphSearchResult;
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphGdsExecutor;
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphMutationExecutor;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.neo4j.driver.AuthTokens;
@@ -21,9 +21,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Duration;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers(disabledWithoutDocker = true)
 class Neo4jGraphIntegrationTest {
@@ -77,14 +80,33 @@ class Neo4jGraphIntegrationTest {
     }
 
     @Test
-    void returnsEmptyExpansionAndCleansUpPredictablyWhenGdsIsUnavailable() {
+    void usesOneNodeForSpellingsThatDifferOnlyInCase() {
         UUID userId = UUID.randomUUID();
         UUID chunkId = UUID.randomUUID();
-        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver());
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000);
+        KnowledgeGraphStoreAdapter store = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver()));
 
-        assertThat(search.expandKnowledge(GraphSearchRequest.from(userId, List.of(GraphSeed.passage(chunkId, 1.0)), 10)))
-                .isEqualTo(GraphSearchResult.empty());
+        store.saveAllForChunk(chunkId, userId, List.of(
+                KnowledgeTriple.create("Kafka", "usa", "partição", Passage.fromChunkId(chunkId), 0.8),
+                KnowledgeTriple.create("kafka", "tem", "Partição", Passage.fromChunkId(chunkId), 0.8)));
+
+        try (Session session = driver().session()) {
+            assertThat(session.run("MATCH (n:PhraseNode) RETURN n.name AS name ORDER BY name")
+                    .list(record -> record.get("name").asString())).containsExactly("kafka", "partição");
+            assertThat(session.run("MATCH ()-[r:TRIPLE {predicate: 'usa'}]->() RETURN r.subject_name AS name")
+                    .single().get("name").asString()).isEqualTo("Kafka");
+        }
+    }
+
+    @Test
+    void tellsThatTheGraphIsUnavailableAndCleansUpPredictablyWhenGdsIsUnavailable() {
+        UUID userId = UUID.randomUUID();
+        UUID chunkId = UUID.randomUUID();
+        KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000, Duration.ofSeconds(30), new SimpleMeterRegistry());
+
+        assertThatThrownBy(() -> search.expandKnowledge(
+                GraphSearchRequest.from(userId, List.of(GraphSeed.passage(chunkId, 1.0)), 10)))
+                .isInstanceOf(KnowledgeGraphUnavailableException.class);
         assertThatCode(search::cleanupOrphanProjections).doesNotThrowAnyException();
     }
 

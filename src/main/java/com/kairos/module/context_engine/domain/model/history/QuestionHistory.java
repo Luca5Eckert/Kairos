@@ -5,6 +5,7 @@ import java.util.UUID;
 
 /**
  * @param hasAnswer whether the latest execution found any passage, or null when none was completed
+ *                  or when the graph was unavailable and nothing was found without it
  */
 public record QuestionHistory(
         UUID id,

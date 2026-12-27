@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.UUID;
+import com.kairos.module.context_engine.domain.model.knowledge.Concept;
 
 @Component
 @RequiredArgsConstructor
@@ -19,10 +20,10 @@ public class KnowledgeGraphMutationExecutor {
     private static final String MERGE_TRIPLE_FOR_CHUNK = """
             MERGE (p:Passage {chunkId: $chunkId})
             SET p.user_id = $userId
-            MERGE (s:PhraseNode {name: $subjectName})
-            MERGE (o:PhraseNode {name: $objectName})
+            MERGE (s:PhraseNode {name: $subjectKey})
+            MERGE (o:PhraseNode {name: $objectKey})
             MERGE (s)-[r:TRIPLE {predicate: $predicate, chunk_id: $chunkId, user_id: $userId}]->(o)
-            SET r.weight = $weight
+            SET r.weight = $weight, r.subject_name = $subjectName, r.object_name = $objectName
             MERGE (p)-[containsSubject:CONTAINS {user_id: $userId}]->(s)
             SET containsSubject.weight = 1.0
             MERGE (p)-[containsObject:CONTAINS {user_id: $userId}]->(o)
@@ -38,10 +39,16 @@ public class KnowledgeGraphMutationExecutor {
         ));
     }
 
+    /**
+     * The nodes are shared between users, so they keep only the key of the concept. The spelling used in the
+     * source stays in the relationship.
+     */
     public void mergeTriple(String subjectName, String objectName, String predicate, UUID chunkId, UUID userId, double weight) {
         runWrite(MERGE_TRIPLE_FOR_CHUNK, Map.of(
                 "chunkId", chunkId.toString(),
                 "userId", userId.toString(),
+                "subjectKey", Concept.create(subjectName).key(),
+                "objectKey", Concept.create(objectName).key(),
                 "subjectName", subjectName,
                 "objectName", objectName,
                 "predicate", predicate,
