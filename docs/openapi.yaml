@@ -67,7 +67,10 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/UploadSource'
       responses:
-        '201': { description: Source accepted for enrichment; no response body }
+        '201':
+          description: Source accepted for enrichment
+          headers: { Location: { description: Path of the source, schema: { type: string } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UploadedSource' } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /sources/search:
@@ -81,10 +84,20 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /sources/progress:
     get:
-      summary: List source ingestion progress for the current user
+      summary: List source ingestion progress for the current user, newest first
       responses:
         '200': { description: Source progress, content: { application/json: { schema: { $ref: '#/components/schemas/Progress' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /sources/{sourceId}:
+    get:
+      summary: Read an owned source with what was extracted so far
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+      responses:
+        '200': { description: Source with its chunks, content: { application/json: { schema: { $ref: '#/components/schemas/Source' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /sources/{sourceId}/retry:
     post:
       summary: Retry failed chunks of an owned source
@@ -96,9 +109,41 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /graph:
+    get:
+      summary: Read the concept graph of the current user
+      parameters:
+        - { name: minDegree, in: query, description: Minimum number of connected concepts, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: concept, in: query, description: Center of the graph, required: false, schema: { type: string } }
+        - { name: depth, in: query, description: Distance from the center; used with concept, required: false, schema: { type: integer, minimum: 1, maximum: 3, default: 1 } }
+        - { name: sourceId, in: query, description: Keeps only the relations of this source, required: false, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, description: Maximum number of concepts; the most connected are kept, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 200 } }
+      responses:
+        '200': { description: Concepts and their relations, content: { application/json: { schema: { $ref: '#/components/schemas/Graph' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /concepts:
+    get:
+      summary: Read a concept with its incoming and outgoing relations
+      parameters:
+        - { name: name, in: query, description: Concept name; case is ignored, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Concept with one citation for each relation, content: { application/json: { schema: { $ref: '#/components/schemas/Concept' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /suggestions:
+    get:
+      summary: Suggest questions, concepts and sources while the user types
+      parameters:
+        - { name: q, in: query, description: Typed text; fewer than 2 characters return empty lists, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Up to 5 items of each type, content: { application/json: { schema: { $ref: '#/components/schemas/Suggestions' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /history/questions:
     get:
-      summary: List questions of the current user
+      summary: List questions of the current user, latest execution first
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
@@ -138,6 +183,17 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /history/answers/{answerId}/compare/{otherAnswerId}:
+    get:
+      summary: Compare two answers of the same question
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+        - $ref: '#/components/parameters/OtherAnswerId'
+      responses:
+        '200': { description: Differences from the oldest to the newest answer, content: { application/json: { schema: { $ref: '#/components/schemas/AnswerComparison' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -145,6 +201,7 @@ components:
     SourceId: { name: sourceId, in: path, required: true, schema: { type: string, format: uuid } }
     QuestionId: { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
     AnswerId: { name: answerId, in: path, required: true, schema: { type: string, format: uuid } }
+    OtherAnswerId: { name: otherAnswerId, in: path, required: true, schema: { type: string, format: uuid } }
     Page: { name: page, in: query, description: Zero-based page index; defaults to 0, required: false, schema: { type: integer, minimum: 0, default: 0 } }
     Size: { name: size, in: query, description: Defaults to 20; maximum configured by kairos.history.max-page-size (100 by default), required: false, schema: { type: integer, minimum: 1, default: 20 } }
   requestBodies:
@@ -220,12 +277,93 @@ components:
       properties: { subject: { type: string }, predicate: { type: string }, object: { type: string }, chunkId: { type: string, format: uuid } }
     Chunk:
       type: object
-      properties: { chunkId: { type: string, format: uuid }, content: { type: string }, rank: { type: integer }, score: { type: number }, source: { type: string } }
+      properties:
+        chunkId: { type: string, format: uuid }
+        content: { type: string }
+        rank: { type: integer }
+        score: { type: number }
+        source: { type: string, description: How the chunk was retrieved }
+        sourceId: { type: string, format: uuid }
+        sourceTitle: { type: string }
+        chunkIndex: { type: integer, description: Zero-based position of the chunk in the source }
+        startOffset: { type: [integer, 'null'], description: Position in the source content; null in older sources }
+        endOffset: { type: [integer, 'null'] }
+    PathStep:
+      type: object
+      properties:
+        from: { type: string }
+        predicate: { type: string }
+        to: { type: string }
+        reversed: { type: boolean, description: True when the source states the relation from "to" to "from" }
+        chunkId: { type: string, format: uuid }
     Context:
       type: object
       properties:
         knowledgeGraph: { type: array, items: { $ref: '#/components/schemas/Triple' } }
         chunkContexts: { type: array, items: { $ref: '#/components/schemas/Chunk' } }
+        questionId: { type: string, format: uuid }
+        answerId: { type: string, format: uuid }
+        path: { type: array, description: Path between the concepts of the question; empty when there is none, items: { $ref: '#/components/schemas/PathStep' } }
+    UploadedSource:
+      type: object
+      properties: { sourceId: { type: string, format: uuid } }
+    SourceChunk:
+      type: object
+      properties:
+        chunkId: { type: string, format: uuid }
+        chunkIndex: { type: integer }
+        content: { type: string }
+        startOffset: { type: [integer, 'null'] }
+        endOffset: { type: [integer, 'null'] }
+        status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
+        triples: { type: array, items: { $ref: '#/components/schemas/Triple' } }
+    RelatedSource:
+      type: object
+      properties: { sourceId: { type: string, format: uuid }, title: { type: string }, sharedConcepts: { type: array, items: { type: string } } }
+    Source:
+      type: object
+      properties:
+        sourceId: { type: string, format: uuid }
+        title: { type: string }
+        content: { type: string }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
+        chunks: { type: array, items: { $ref: '#/components/schemas/SourceChunk' } }
+        relatedSources: { type: array, items: { $ref: '#/components/schemas/RelatedSource' } }
+    GraphNode:
+      type: object
+      properties: { concept: { type: string }, degree: { type: integer, description: Number of connected concepts }, sourceCount: { type: integer } }
+    GraphEdge:
+      type: object
+      properties: { subject: { type: string }, predicate: { type: string }, object: { type: string }, sourceCount: { type: integer } }
+    Graph:
+      type: object
+      properties:
+        nodes: { type: array, items: { $ref: '#/components/schemas/GraphNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/GraphEdge' } }
+        totalConcepts: { type: integer, description: Concepts that match the filter, including those left out by the limit }
+        truncated: { type: boolean }
+    Citation:
+      type: object
+      properties: { chunkId: { type: string, format: uuid }, content: { type: string }, sourceId: { type: string, format: uuid }, sourceTitle: { type: string } }
+    ConceptRelation:
+      type: object
+      properties: { predicate: { type: string }, concept: { type: string }, sourceCount: { type: integer }, citation: { $ref: '#/components/schemas/Citation' } }
+    Concept:
+      type: object
+      properties:
+        name: { type: string }
+        sourceCount: { type: integer }
+        outgoing: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ConceptRelation' } }
+        outgoingCount: { type: integer, description: Total of outgoing relations }
+        incoming: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ConceptRelation' } }
+        incomingCount: { type: integer, description: Total of incoming relations }
+    Suggestions:
+      type: object
+      properties:
+        questions: { type: array, items: { type: object, properties: { questionId: { type: string, format: uuid }, text: { type: string } } } }
+        concepts: { type: array, items: { type: object, properties: { name: { type: string }, sourceCount: { type: integer } } } }
+        sources: { type: array, items: { type: object, properties: { sourceId: { type: string, format: uuid }, title: { type: string } } } }
     SourceProgress:
       type: object
       properties:
@@ -237,6 +375,7 @@ components:
         processingChunks: { type: integer }
         completedChunks: { type: integer }
         failedChunks: { type: integer }
+        createdAt: { type: string, format: date-time, description: Approximate for sources created before this field existed }
     Progress:
       type: object
       properties: { sourceProgressUploads: { type: array, items: { $ref: '#/components/schemas/SourceProgress' } } }
@@ -248,6 +387,7 @@ components:
         createdAt: { type: string, format: date-time }
         answerCount: { type: integer, format: int64 }
         latestExecutionAt: { type: [string, 'null'], format: date-time }
+        hasAnswer: { type: [boolean, 'null'], description: Whether the latest execution found any passage; null when none was completed }
     RetrievalParameters:
       type: object
       properties:
@@ -299,6 +439,8 @@ components:
         denseScore: { type: [number, 'null'] }
         graphScore: { type: number }
         retrievalSource: { type: string }
+        sourceTitle: { type: [string, 'null'], description: Null in answers of schema version 1 }
+        chunkIndex: { type: [integer, 'null'], description: Null in answers of schema version 1 }
     ActivatedTriple:
       type: object
       properties:
@@ -318,6 +460,7 @@ components:
         seeds: { type: array, items: { $ref: '#/components/schemas/GraphSeed' } }
         rankedPassages: { type: array, items: { $ref: '#/components/schemas/RankedPassage' } }
         activatedTriples: { type: array, items: { $ref: '#/components/schemas/ActivatedTriple' } }
+        path: { type: array, items: { $ref: '#/components/schemas/PathStep' } }
     Answer:
       type: object
       properties:
@@ -326,3 +469,14 @@ components:
         schemaVersion: { type: integer }
         createdAt: { type: string, format: date-time }
         snapshot: { $ref: '#/components/schemas/Snapshot' }
+    ComparedAnswer:
+      type: object
+      properties: { answerId: { type: string, format: uuid }, createdAt: { type: string, format: date-time } }
+    AnswerComparison:
+      type: object
+      properties:
+        previous: { $ref: '#/components/schemas/ComparedAnswer' }
+        current: { $ref: '#/components/schemas/ComparedAnswer' }
+        added: { type: array, items: { $ref: '#/components/schemas/RankedPassage' } }
+        removed: { type: array, items: { $ref: '#/components/schemas/RankedPassage' } }
+        kept: { type: array, items: { type: object, properties: { passage: { $ref: '#/components/schemas/RankedPassage' }, previousRank: { type: integer } } } }

@@ -264,7 +264,7 @@ If enrichment fails, the affected chunk is marked as `FAILED`, chunks already co
 
 ## Retrieval and history flow
 
-`POST /sources/search` is user-scoped from the request context. Every execution persists the question and an immutable answer snapshot, while the public response remains focused on ranked chunks and activated triples. Pass an existing `questionId` to append a new immutable answer without overwriting earlier executions. The `/history/questions` and `/history/answers` endpoints expose those records with user-scoped pagination; detailed answers are served entirely from the stored JSONB snapshot.
+`POST /sources/search` is user-scoped from the request context. Every execution persists the question and an immutable answer snapshot, while the public response returns ranked chunks with their source, activated triples, and the path that links the concepts of the question. Asking the same question again, ignoring case, spacing and final punctuation, adds an answer to the stored question. Pass an existing `questionId` to append a new immutable answer without overwriting earlier executions. The `/history/questions` and `/history/answers` endpoints expose those records with user-scoped pagination; detailed answers are served entirely from the stored JSONB snapshot.
 
 ### Retrieval defaults
 
@@ -295,7 +295,7 @@ Do not submit sensitive content unless its processing by the configured Gemini p
 
 ## API
 
-All `/sources/**`, `/history/**`, and `/users/**` endpoints require a valid JWT bearer token. Authentication endpoints are public.
+Every endpoint requires a valid JWT bearer token, except the authentication ones.
 
 | Method | Path | Authentication | Description |
 | --- | --- | --- | --- |
@@ -305,14 +305,19 @@ All `/sources/**`, `/history/**`, and `/users/**` endpoints require a valid JWT 
 | `GET` | `/users/me` | JWT | Returns the authenticated user public profile |
 | `PATCH` | `/users/me` | JWT | Updates only the authenticated user name and username |
 | `POST` | `/users/me/password` | JWT | Changes password after current-password confirmation |
-| `POST` | `/sources` | JWT | Stores a source and starts asynchronous enrichment |
+| `POST` | `/sources` | JWT | Stores a source, starts asynchronous enrichment, and returns the source ID |
 | `POST` | `/sources/search` | JWT | Searches the authenticated user's graph-augmented knowledge base; accepts optional `questionId` to append a new answer |
 | `GET` | `/history/questions` | JWT | Lists the authenticated user's questions with pagination |
 | `GET` | `/history/questions/{questionId}` | JWT | Returns question metadata and execution counts |
 | `GET` | `/history/questions/{questionId}/answers` | JWT | Lists persisted answer summaries with pagination |
 | `GET` | `/history/answers/{answerId}` | JWT | Returns a complete immutable answer snapshot |
-| `GET` | `/sources/progress` | JWT | Lists source chunk progress for the authenticated user |
+| `GET` | `/history/answers/{answerId}/compare/{otherAnswerId}` | JWT | Shows the passages that entered, left, or stayed between two answers of the same question |
+| `GET` | `/sources/progress` | JWT | Lists source chunk progress for the authenticated user, newest first |
+| `GET` | `/sources/{sourceId}` | JWT | Returns a source with its chunks, their triples, and other sources that cite the same concepts; works during processing |
 | `POST` | `/sources/{sourceId}/retry` | JWT | Asynchronously retries only failed chunks owned by the authenticated user |
+| `GET` | `/graph` | JWT | Returns the user's concepts and relations; accepts `minDegree`, `concept` with `depth`, `sourceId`, and `limit` |
+| `GET` | `/concepts?name=` | JWT | Returns the incoming and outgoing relations of a concept, each with a citation |
+| `GET` | `/suggestions?q=` | JWT | Suggests questions, concepts, and sources while the user types |
 
 The official HTTP contract is [docs/openapi.yaml](docs/openapi.yaml). CI validates its structure, rejects duplicate YAML keys, and checks every controller operation against it. Import the OpenAPI file into Postman to generate requests; the [legacy Postman collection](docs/postman/Kairos.postman_collection.json) remains only as a collection of examples and test scripts, not an independently maintained contract.
 
