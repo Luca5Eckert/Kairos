@@ -86,6 +86,7 @@ kairos:
     recognition-seed-limit: ${KAIROS_RECOGNITION_SEED_LIMIT:10}
     seed-min-score: ${KAIROS_SEED_MIN_SCORE:0.45}
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
+    max-question-length: ${KAIROS_MAX_QUESTION_LENGTH:1000}
   rate-limit:
     enabled: ${KAIROS_RATE_LIMIT_ENABLED:true}
     auth:
@@ -100,7 +101,6 @@ kairos:
     read:
       capacity: ${KAIROS_RATE_LIMIT_READ_CAPACITY:300}
       period: ${KAIROS_RATE_LIMIT_READ_PERIOD:1m}
-    max-question-length: ${KAIROS_MAX_QUESTION_LENGTH:1000}
   limits:
     max-body-size: ${KAIROS_MAX_BODY_SIZE:1MB}
     max-title-length: ${KAIROS_MAX_TITLE_LENGTH:200}

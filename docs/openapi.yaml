@@ -5,9 +5,8 @@ info:
   description: >-
     HTTP contract for Kairos. Upload and retry start asynchronous processing; poll
     /sources/progress. All protected routes require a JWT issued by /auth/login
-    or /auth/confirm-email. Every route has a rate limit and may return 429.
-    or /auth/confirm-email. Every route rejects a body above 1 MB with 413. The
-    limits described here are the defaults and can be configured.
+    or /auth/confirm-email. Every route has a rate limit and may return 429, and
+    rejects a body above 1 MB with 413. The limits described here are the defaults and can be configured.
 security:
   - bearerAuth: []
 paths:

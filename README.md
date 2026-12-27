@@ -553,10 +553,6 @@ The exact check names should be selected from a completed run in the repository 
 The current V1 is experimental, not a complete end-user knowledge application or a security-audited production service. The main remaining gaps are:
 
 - an automatic retry scheduler and Neo4j rebuild procedure;
-- a dense-search fallback when Neo4j GDS is unavailable;
-- request-size limits and upload-abuse controls;
-- rate limiting;
-- request-size limits, rate limiting, and upload-abuse controls;
 - a published software license, contribution guide, and vulnerability-disclosure policy;
 - broader user-management features beyond authentication and source ownership.
 

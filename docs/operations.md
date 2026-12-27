@@ -31,20 +31,15 @@ Implemented controls include JWT-protected source routes, authenticated request 
 
 The following controls are **not** implemented at the application boundary:
 
-- request-content size limits beyond non-blank validation;
 - quotas that survive a restart, such as uploads per day;
-- upload-abuse protection;
 - a documented secrets-file integration; configuration is supplied through environment variables, with `.env` used only for local Compose convenience;
 - a public vulnerability-disclosure process.
 
 Requests are limited by user, or by IP address in the authentication routes. The count is kept in the memory of the instance: a restart clears it, and with N instances each user has up to N times the limit. This fits the current single-instance deployment. Before running more than one instance, provide a `RateLimiter` that shares the count.
 
 Rejected requests increment the counter `kairos.rate.limit.rejected`, with the labels `policy` and `endpoint`. Neither the metric nor the log identifies the user or the address.
-- API rate limiting;
-- a documented secrets-file integration; configuration is supplied through environment variables, with `.env` used only for local Compose convenience;
-- a public vulnerability-disclosure process.
 
-Rejected requests increment the counter `kairos.requests.rejected`, with the label `reason` (`body`, `content`, `title`, `question`, `chunks`, `sources`, `validation`, or `malformed`). The logs do not include the received content.
+Requests above a size limit increment the counter `kairos.requests.rejected`, with the label `reason` (`body`, `content`, `title`, `question`, `chunks`, `sources`, `validation`, or `malformed`). The logs do not include the received content.
 
 SMTP and Gemini credentials are required by the supplied Compose workflow. Use distinct, non-default credentials and a long random `AUTH_SESSION_SECRET` outside local development.
 
