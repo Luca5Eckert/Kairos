@@ -32,6 +32,13 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -115,6 +122,61 @@ class HistoryPersistenceIntegrationTest {
 
         assertThat(historyRepository.findQuestionHistoryByIdAndUserId(stored.id(), userId).orElseThrow().hasAnswer())
                 .isFalse();
+    }
+
+    @Test
+    void storesOneQuestionWhenEqualSearchesRunAtTheSameTime() throws Exception {
+        UUID userId = UUID.randomUUID();
+        List<Callable<UUID>> searches = Collections.nCopies(8,
+                () -> historyRepository.saveQuestion(Question.create(userId, "What is an outbox?")).id());
+
+        Set<UUID> questionIds = new HashSet<>();
+        try (ExecutorService executor = Executors.newFixedThreadPool(searches.size())) {
+            for (Future<UUID> search : executor.invokeAll(searches)) {
+                questionIds.add(search.get());
+            }
+        }
+
+        assertThat(questionIds).hasSize(1);
+        assertThat(historyRepository.findQuestionsByUserId(userId, new HistoryPageRequest(0, 20)).totalElements())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void readsAnAnswerStoredWithSchemaVersion1() {
+        UUID userId = UUID.randomUUID();
+        UUID answerId = UUID.randomUUID();
+        Question question = historyRepository.saveQuestion(Question.create(userId, "Old question"));
+        entityManager.createNativeQuery("""
+                        INSERT INTO answers (id, question_id, schema_version, snapshot, created_at)
+                        VALUES (?1, ?2, 1, cast(?3 AS jsonb), now())
+                        """)
+                .setParameter(1, answerId)
+                .setParameter(2, question.id())
+                .setParameter(3, """
+                        {
+                          "retrievalVersion": "hipporag-2",
+                          "parameters": {"semanticAnchorLimit": 10, "tripleCandidateLimit": 30,
+                                         "recognitionSeedLimit": 10, "graphPassageLimit": 20,
+                                         "seedMinScore": 0.45, "seedRelativeThreshold": 0.85},
+                          "seeds": [],
+                          "rankedPassages": [{"chunkId": "00000000-0000-0000-0000-000000000001",
+                                              "sourceId": "00000000-0000-0000-0000-000000000002",
+                                              "content": "Old passage", "rank": 1, "finalScore": 0.9,
+                                              "denseScore": null, "graphScore": 0.9, "retrievalSource": "GRAPH"}],
+                          "activatedTriples": []
+                        }
+                        """)
+                .executeUpdate();
+
+        Answer answer = historyRepository.findAnswerByIdAndUserId(answerId, userId).orElseThrow();
+
+        assertThat(answer.schemaVersion()).isEqualTo(1);
+        assertThat(answer.snapshot().path()).isEmpty();
+        assertThat(answer.snapshot().rankedPassages().getFirst().content()).isEqualTo("Old passage");
+        assertThat(answer.snapshot().rankedPassages().getFirst().sourceTitle()).isNull();
+        assertThat(historyRepository.findQuestionHistoryByIdAndUserId(question.id(), userId).orElseThrow().hasAnswer())
+                .isTrue();
     }
 
     @Test
