@@ -90,7 +90,7 @@ class SearchSourceUseCaseTest {
     void setUp() {
         userId = UUID.randomUUID();
         source = new Source(UUID.randomUUID(), "Philosophy of Mind", "Source content", userId);
-        when(requestContextProvider.getRequestContext())
+        lenient().when(requestContextProvider.getRequestContext())
                 .thenReturn(new RequestContext(userId, "lucas@example.com", List.of()));
         lenient().when(historyRepository.saveQuestion(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
