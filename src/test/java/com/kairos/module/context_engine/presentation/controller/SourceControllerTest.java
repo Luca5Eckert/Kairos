@@ -18,6 +18,7 @@ import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStat
 import com.kairos.module.context_engine.domain.model.content.reading.ChunkRelation;
 import com.kairos.module.context_engine.domain.model.content.reading.RelatedSource;
 import com.kairos.module.context_engine.domain.model.content.reading.SourceDetails;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkMention;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -257,6 +258,7 @@ class SourceControllerTest {
                 source,
                 List.of(second, first),
                 List.of(new ChunkRelation(first.getId(), "rag", "USES", "graph")),
+                List.of(new ChunkMention(first.getId(), "rag", 0, 5)),
                 List.of(new RelatedSource(UUID.randomUUID(), "Graphs", List.of("graph")))
         ));
 
@@ -267,7 +269,10 @@ class SourceControllerTest {
                 .andExpect(jsonPath("$.chunks[0].content").value("First."))
                 .andExpect(jsonPath("$.chunks[0].status").value("COMPLETED"))
                 .andExpect(jsonPath("$.chunks[0].triples[0].object").value("graph"))
+                .andExpect(jsonPath("$.chunks[0].mentions[0].concept").value("rag"))
+                .andExpect(jsonPath("$.chunks[0].mentions[0].endOffset").value(5))
                 .andExpect(jsonPath("$.chunks[1].triples.length()").value(0))
+                .andExpect(jsonPath("$.chunks[1].mentions.length()").value(0))
                 .andExpect(jsonPath("$.relatedSources[0].sharedConcepts[0]").value("graph"));
     }
 

@@ -106,7 +106,7 @@ class PostgresPersistenceIntegrationTest {
 
     @Test
     void appliesLatestMigrationBeforeJpaValidation() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
     }
 
     @Test

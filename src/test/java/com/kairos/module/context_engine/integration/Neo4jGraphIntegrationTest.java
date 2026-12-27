@@ -77,6 +77,24 @@ class Neo4jGraphIntegrationTest {
     }
 
     @Test
+    void usesOneNodeForSpellingsThatDifferOnlyInCase() {
+        UUID userId = UUID.randomUUID();
+        UUID chunkId = UUID.randomUUID();
+        KnowledgeGraphStoreAdapter store = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver()));
+
+        store.saveAllForChunk(chunkId, userId, List.of(
+                KnowledgeTriple.create("Kafka", "usa", "partição", Passage.fromChunkId(chunkId), 0.8),
+                KnowledgeTriple.create("kafka", "tem", "Partição", Passage.fromChunkId(chunkId), 0.8)));
+
+        try (Session session = driver().session()) {
+            assertThat(session.run("MATCH (n:PhraseNode) RETURN n.name AS name ORDER BY name")
+                    .list(record -> record.get("name").asString())).containsExactly("kafka", "partição");
+            assertThat(session.run("MATCH ()-[r:TRIPLE {predicate: 'usa'}]->() RETURN r.subject_name AS name")
+                    .single().get("name").asString()).isEqualTo("Kafka");
+        }
+    }
+
+    @Test
     void returnsEmptyExpansionAndCleansUpPredictablyWhenGdsIsUnavailable() {
         UUID userId = UUID.randomUUID();
         UUID chunkId = UUID.randomUUID();

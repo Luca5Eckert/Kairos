@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Relations of a concept, split by direction and ordered by the number of sources that support them.
@@ -31,20 +32,29 @@ public record ConceptDetails(
     public record Relation(String predicate, String concept, int sourceCount, ConceptCitation citation) {
     }
 
-    /** @param citations every relation that has the concept as subject or object */
+    /**
+     * @param name      name of the concept; case is ignored
+     * @param citations every relation that has the concept as subject or object
+     */
     public static ConceptDetails from(String name, List<ConceptCitation> citations) {
         List<Relation> outgoing = relations(
-                citations.stream().filter(citation -> citation.subject().equals(name)).toList(),
+                citations.stream().filter(citation -> citation.subject().equalsIgnoreCase(name)).toList(),
                 ConceptCitation::object
         );
         List<Relation> incoming = relations(
-                citations.stream().filter(citation -> !citation.subject().equals(name)).toList(),
+                citations.stream().filter(citation -> !citation.subject().equalsIgnoreCase(name)).toList(),
                 ConceptCitation::subject
         );
         int sourceCount = (int) citations.stream().map(ConceptCitation::sourceId).distinct().count();
 
+        String writtenName = citations.stream()
+                .flatMap(citation -> Stream.of(citation.subject(), citation.object()))
+                .filter(name::equalsIgnoreCase)
+                .findFirst()
+                .orElse(name);
+
         return new ConceptDetails(
-                name,
+                writtenName,
                 sourceCount,
                 outgoing.stream().limit(MAX_RELATIONS).toList(),
                 outgoing.size(),

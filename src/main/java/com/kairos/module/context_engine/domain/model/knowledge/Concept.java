@@ -1,5 +1,7 @@
 package com.kairos.module.context_engine.domain.model.knowledge;
 
+import java.util.Locale;
+
 public record Concept(
         String name
 ) {
@@ -9,6 +11,11 @@ public record Concept(
         }
 
         name = name.trim();
+    }
+
+    /** Identity of the concept in the graph. Names that differ only in case are the same concept. */
+    public String key() {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     public static Concept create(String name) {
