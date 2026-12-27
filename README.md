@@ -264,7 +264,7 @@ If enrichment fails, the affected chunk is marked as `FAILED`, chunks already co
 
 ## Retrieval and history flow
 
-`POST /sources/search` is user-scoped from the request context. Every execution persists the question and an immutable answer snapshot, while the public response returns ranked chunks with their source, activated triples, and the path that links the concepts of the question. Asking the same question again, ignoring case, spacing and final punctuation, adds an answer to the stored question. Pass an existing `questionId` to append a new immutable answer without overwriting earlier executions. The `/history/questions` and `/history/answers` endpoints expose those records with user-scoped pagination; detailed answers are served entirely from the stored JSONB snapshot.
+`POST /sources/search` is user-scoped from the request context. Every execution persists the question and an immutable answer snapshot, while the public response returns ranked chunks with their source, activated triples, and the path that links the concepts of the question. Asking the same question again, ignoring case, spacing and final punctuation, adds an answer to the stored question. Pass an existing `questionId` with the same text to append a new immutable answer without overwriting earlier executions; a different text returns 400. The `/history/questions` and `/history/answers` endpoints expose those records with user-scoped pagination; detailed answers are served entirely from the stored JSONB snapshot.
 
 ### Retrieval defaults
 

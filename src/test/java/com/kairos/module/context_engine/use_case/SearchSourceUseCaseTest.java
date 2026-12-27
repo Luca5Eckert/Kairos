@@ -40,6 +40,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -131,6 +132,34 @@ class SearchSourceUseCaseTest {
                 .extracting(AnswerSnapshot.GraphSeedSnapshot::concept)
                 .containsExactly("spring");
         assertThat(answer.getValue().snapshot().path()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("adds the answer to the informed question when the text is the same")
+    void addsTheAnswerToTheInformedQuestion() {
+        Question stored = Question.create(userId, SEARCH_TERM);
+        when(historyRepository.findQuestionByIdAndUserId(stored.id(), userId)).thenReturn(Optional.of(stored));
+        when(historyRepository.findQuestionByTextAndUserId(SEARCH_TERM, userId)).thenReturn(Optional.of(stored));
+        when(embeddingPort.embed(SEARCH_TERM)).thenReturn(QUERY_VECTOR);
+
+        SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM, stored.id()));
+
+        assertThat(result.questionId()).isEqualTo(stored.id());
+        verify(historyRepository, never()).saveQuestion(any());
+    }
+
+    @Test
+    @DisplayName("rejects a text that is not the one of the informed question")
+    void rejectsATextThatDoesNotMatchTheInformedQuestion() {
+        Question stored = Question.create(userId, "Another question");
+        when(historyRepository.findQuestionByIdAndUserId(stored.id(), userId)).thenReturn(Optional.of(stored));
+        when(historyRepository.findQuestionByTextAndUserId(SEARCH_TERM, userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> useCase.execute(new SearchSourceQuery(SEARCH_TERM, stored.id())))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verify(historyRepository, never()).saveAnswer(any());
+        verifyNoInteractions(embeddingPort);
     }
 
     @Test

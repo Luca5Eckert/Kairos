@@ -115,8 +115,12 @@ public class SearchSourceUseCase {
 
     private Question questionFor(SearchSourceQuery query, UUID userId) {
         if (query.questionId() != null) {
-            return historyRepository.findQuestionByIdAndUserId(query.questionId(), userId)
+            Question question = historyRepository.findQuestionByIdAndUserId(query.questionId(), userId)
                     .orElseThrow(() -> new EntityNotFoundException("History resource not found"));
+            historyRepository.findQuestionByTextAndUserId(query.searchTerm(), userId)
+                    .filter(question::equals)
+                    .orElseThrow(() -> new IllegalArgumentException("The text does not match the informed question"));
+            return question;
         }
 
         return historyRepository.saveQuestion(Question.create(userId, query.searchTerm()));

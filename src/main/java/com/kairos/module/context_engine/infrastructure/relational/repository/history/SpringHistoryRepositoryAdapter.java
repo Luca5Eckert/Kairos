@@ -33,9 +33,12 @@ public class SpringHistoryRepositoryAdapter implements HistoryRepository {
     @Transactional
     public Question saveQuestion(Question question) {
         questions.insertIfAbsent(question.id(), question.userId(), question.text(), question.createdAt());
-        return questions.findSameQuestion(question.userId(), question.text())
-                .map(QuestionEntity::toDomain)
+        return findQuestionByTextAndUserId(question.text(), question.userId())
                 .orElseThrow(() -> new IllegalStateException("Question was not stored"));
+    }
+
+    public Optional<Question> findQuestionByTextAndUserId(String text, UUID userId) {
+        return questions.findSameQuestion(userId, text).map(QuestionEntity::toDomain);
     }
 
 

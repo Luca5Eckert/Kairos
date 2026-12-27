@@ -18,6 +18,9 @@ public interface HistoryRepository {
      * @return the stored question
      */
     Question saveQuestion(Question question);
+
+    /** Finds the question with the same text, using the same rule as {@link #saveQuestion}. */
+    Optional<Question> findQuestionByTextAndUserId(String text, UUID userId);
     void saveAnswer(Answer answer);
     Optional<Question> findQuestionByIdAndUserId(UUID questionId, UUID userId);
     Optional<Answer> findAnswerByIdAndUserId(UUID answerId, UUID userId);

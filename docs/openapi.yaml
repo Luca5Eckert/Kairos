@@ -246,7 +246,7 @@ components:
     SearchSourceRequest:
       type: object
       required: [termQuery]
-      properties: { termQuery: { type: string, minLength: 1 }, questionId: { type: [string, 'null'], format: uuid } }
+      properties: { termQuery: { type: string, minLength: 1 }, questionId: { type: [string, 'null'], format: uuid, description: Adds the answer to this question; termQuery must have the same text } }
     Session:
       type: object
       required: [accessToken, roles]
