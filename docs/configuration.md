@@ -99,6 +99,12 @@ kairos:
 | `KAIROS_GRAPH_PASSAGE_LIMIT` | `20` | Maximum graph-ranked passages returned |
 | `KAIROS_SEED_MIN_SCORE` | `0.45` | Minimum score required for a seed |
 | `KAIROS_SEED_RELATIVE_THRESHOLD` | `0.85` | Seed must be within this fraction of the best score |
+| `KAIROS_MAX_QUESTION_LENGTH` | `1000` | Longest question, in characters. Above it, `400` |
+| `KAIROS_MAX_BODY_SIZE` | `1MB` | Largest HTTP body of any route. Above it, `413` |
+| `KAIROS_MAX_TITLE_LENGTH` | `200` | Longest title of a source, in characters. Above it, `400` |
+| `KAIROS_MAX_CONTENT_LENGTH` | `200000` | Longest content of a source, in characters. Above it, `413` |
+| `KAIROS_MAX_CHUNKS` | `300` | Largest number of chunks of a source. Each chunk is one Gemini call. Above it, `422` |
+| `KAIROS_MAX_SOURCES_PER_USER` | `1000` | Largest number of sources of a user. Above it, `422` |
 | `KAIROS_HISTORY_DEFAULT_PAGE_SIZE` | `20` | Default page size for history endpoints |
 | `KAIROS_HISTORY_MAX_PAGE_SIZE` | `100` | Maximum accepted page size for history endpoints |
 | `KAIROS_INGESTION_STALLED_AFTER_MS` | `1800000` | Time without activity in a source before its unfinished chunks are resumed. Keep it above the longest time a single chunk can take, including Gemini retries |

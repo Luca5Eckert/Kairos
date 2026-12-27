@@ -5,7 +5,8 @@ info:
   description: >-
     HTTP contract for Kairos. Upload and retry start asynchronous processing; poll
     /sources/progress. All protected routes require a JWT issued by /auth/login
-    or /auth/confirm-email.
+    or /auth/confirm-email. Every route rejects a body above 1 MB with 413. The
+    limits described here are the defaults and can be configured.
 security:
   - bearerAuth: []
 paths:
@@ -73,6 +74,8 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/UploadedSource' } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/LimitExceeded' }
   /sources/search:
     post:
       summary: Retrieve graph and passage context
@@ -218,6 +221,8 @@ components:
     Unauthorized: { description: Missing or invalid JWT; produced by Spring Security and may have no JSON body }
     NotFound: { description: Entity not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Conflict: { description: Source retry conflict, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooLarge: { description: Request body or source content above the limit, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    LimitExceeded: { description: Too many chunks in the source or too many sources of the user, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Unavailable: { description: Email delivery unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     LoginRequest:
@@ -242,11 +247,11 @@ components:
     UploadSourceRequest:
       type: object
       required: [title, content]
-      properties: { title: { type: string, minLength: 1 }, content: { type: string, minLength: 1 } }
+      properties: { title: { type: string, minLength: 1, maxLength: 200 }, content: { type: string, minLength: 1, maxLength: 200000 } }
     SearchSourceRequest:
       type: object
       required: [termQuery]
-      properties: { termQuery: { type: string, minLength: 1 }, questionId: { type: [string, 'null'], format: uuid, description: Adds the answer to this question; termQuery must have the same text } }
+      properties: { termQuery: { type: string, minLength: 1, maxLength: 1000 }, questionId: { type: [string, 'null'], format: uuid, description: Adds the answer to this question; termQuery must have the same text } }
     Session:
       type: object
       required: [accessToken, roles]

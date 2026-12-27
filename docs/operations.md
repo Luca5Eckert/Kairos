@@ -27,15 +27,15 @@ Application logs intentionally identify processing by source ID; they are not a 
 
 ## Security controls and gaps
 
-Implemented controls include JWT-protected source routes, authenticated request context, user-scoped retrieval queries, `.env` exclusion from Git, and CI security checks.
+Implemented controls include JWT-protected source routes, authenticated request context, user-scoped retrieval queries, size limits for bodies, sources and questions, `.env` exclusion from Git, and CI security checks.
 
 The following controls are **not** implemented at the application boundary:
 
-- request-content size limits beyond non-blank validation;
-- API rate limiting or per-user quotas;
-- upload-abuse protection;
+- API rate limiting;
 - a documented secrets-file integration; configuration is supplied through environment variables, with `.env` used only for local Compose convenience;
 - a public vulnerability-disclosure process.
+
+Rejected requests increment the counter `kairos.requests.rejected`, with the label `reason` (`body`, `content`, `title`, `question`, `chunks`, `sources`, `validation`, or `malformed`). The logs do not include the received content.
 
 SMTP and Gemini credentials are required by the supplied Compose workflow. Use distinct, non-default credentials and a long random `AUTH_SESSION_SECRET` outside local development.
 

@@ -539,6 +539,7 @@ The exact check names should be selected from a completed run in the repository 
 | The health endpoint is unreachable | Services are still starting or the host port differs from `APP_PORT` | Run `docker compose ps`, inspect logs, and use the configured host port |
 | `/sources` or `/sources/search` returns `401` | The route requires a valid JWT | Log in or confirm the user and send `Authorization: Bearer $TOKEN` |
 | Upload returns `201` but search is empty | Enrichment runs asynchronously | Poll `/sources/progress` and wait for processed chunks |
+| Upload returns `413` or `422` | The source is above a size limit | Split the source, or change the limits in [docs/configuration.md](docs/configuration.md) |
 | A source reports `FAILED` | A chunk failed during enrichment | Inspect application logs, then call `POST /sources/{sourceId}/retry` to retry only failed chunks. |
 | Graph results are empty | Neo4j GDS is unavailable or graph enrichment has not completed | Check Neo4j logs and the application warning about unavailable GDS procedures |
 | Existing local data fails schema validation | A volume was created with an older schema | For disposable development data, run `docker compose down --volumes` and recreate the stack |
@@ -551,7 +552,7 @@ The current V1 is experimental, not a complete end-user knowledge application or
 
 - an automatic retry scheduler and Neo4j rebuild procedure;
 - a dense-search fallback when Neo4j GDS is unavailable;
-- request-size limits, rate limiting, and upload-abuse controls;
+- rate limiting;
 - a published software license, contribution guide, and vulnerability-disclosure policy;
 - broader user-management features beyond authentication and source ownership.
 
