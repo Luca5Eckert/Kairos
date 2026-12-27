@@ -82,6 +82,13 @@ kairos:
     recognition-seed-limit: ${KAIROS_RECOGNITION_SEED_LIMIT:10}
     seed-min-score: ${KAIROS_SEED_MIN_SCORE:0.45}
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
+    max-question-length: ${KAIROS_MAX_QUESTION_LENGTH:1000}
+  limits:
+    max-body-size: ${KAIROS_MAX_BODY_SIZE:1MB}
+    max-title-length: ${KAIROS_MAX_TITLE_LENGTH:200}
+    max-content-length: ${KAIROS_MAX_CONTENT_LENGTH:200000}
+    max-chunks: ${KAIROS_MAX_CHUNKS:300}
+    max-sources-per-user: ${KAIROS_MAX_SOURCES_PER_USER:1000}
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}

@@ -28,6 +28,7 @@ import com.kairos.share.security.context.RequestContextProvider;
 import com.kairos.module.context_engine.domain.model.history.Question;
 import com.kairos.module.context_engine.domain.model.history.Answer;
 import com.kairos.module.context_engine.domain.model.history.AnswerSnapshot;
+import com.kairos.share.limits.LimitExceededException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -160,6 +161,17 @@ class SearchSourceUseCaseTest {
 
         verify(historyRepository, never()).saveAnswer(any());
         verifyNoInteractions(embeddingPort);
+    }
+
+    @Test
+    @DisplayName("rejects a long question before storing it or calling any provider")
+    void rejectsALongQuestion() {
+        String question = "q".repeat(1_001);
+
+        assertThatThrownBy(() -> useCase.execute(new SearchSourceQuery(question)))
+                .isInstanceOf(LimitExceededException.class);
+
+        verifyNoInteractions(historyRepository, embeddingPort, recognitionMemory);
     }
 
     @Test

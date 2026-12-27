@@ -12,17 +12,21 @@ import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
 import com.kairos.module.context_engine.domain.port.extraction.ChunkerExtractor;
 import com.kairos.share.security.context.RequestContext;
 import com.kairos.share.security.context.RequestContextProvider;
+import com.kairos.share.limits.Limit;
+import com.kairos.share.limits.LimitExceededException;
+import com.kairos.share.limits.LimitsProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -45,8 +49,58 @@ class UploadSourceUseCaseTest {
     @Mock private ChunkerExtractor chunkerExtractor;
     @Mock private RequestContextProvider requestContextProvider;
 
-    @InjectMocks
     private UploadSourceUseCase useCase;
+
+    @BeforeEach
+    void setUp() {
+        useCase = new UploadSourceUseCase(sourceRepository, chunkRepository, eventPublisher, chunkerExtractor,
+                requestContextProvider, new LimitsProperties(null, 20, 30, 2, 3));
+    }
+
+    @Test
+    @DisplayName("execute - accepts a source exactly at the limits")
+    void execute_sourceAtTheLimits_isStored() {
+        UUID authorId = givenAuthenticatedUser();
+        when(sourceRepository.countByAuthorId(authorId)).thenReturn(2L);
+        when(chunkerExtractor.extract("c".repeat(30))).thenReturn(segments(2));
+
+        useCase.execute(new UploadSourceCommand("t".repeat(20), "c".repeat(30)));
+
+        verify(eventPublisher).send(any(CreatedSourceEvent.class));
+    }
+
+    @Test
+    @DisplayName("execute - rejects long titles and contents before reading or storing anything")
+    void execute_longTitleOrContent_isRejectedFirst() {
+        assertRejected(Limit.TITLE, new UploadSourceCommand("t".repeat(21), "content"));
+        assertRejected(Limit.CONTENT, new UploadSourceCommand("title", "c".repeat(31)));
+
+        verifyNoInteractions(sourceRepository, chunkRepository, chunkerExtractor, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("execute - stores and publishes nothing when there are too many chunks or sources")
+    void execute_tooManyChunksOrSources_storesNothing() {
+        UUID authorId = givenAuthenticatedUser();
+        when(sourceRepository.countByAuthorId(authorId)).thenReturn(0L, 3L);
+        when(chunkerExtractor.extract("content")).thenReturn(segments(3));
+
+        assertRejected(Limit.CHUNKS, new UploadSourceCommand("title", "content"));
+        assertRejected(Limit.SOURCES, new UploadSourceCommand("title", "content"));
+
+        verify(sourceRepository, never()).save(any());
+        verifyNoInteractions(chunkRepository, eventPublisher);
+    }
+
+    private void assertRejected(Limit limit, UploadSourceCommand command) {
+        assertThatThrownBy(() -> useCase.execute(command))
+                .isInstanceOfSatisfying(LimitExceededException.class,
+                        exception -> assertThat(exception.limit()).isEqualTo(limit));
+    }
+
+    private static List<SourceSegment> segments(int count) {
+        return Collections.nCopies(count, new SourceSegment("c", 0, 1));
+    }
 
     @Test
     @DisplayName("execute - returns the id of the created source")
@@ -219,7 +273,7 @@ class UploadSourceUseCaseTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Chunker unavailable");
 
-        verify(sourceRepository).save(any(Source.class));
+        verify(sourceRepository, never()).save(any(Source.class));
         verifyNoInteractions(chunkRepository, eventPublisher);
     }
 

@@ -9,6 +9,9 @@ import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
 import com.kairos.module.context_engine.domain.port.extraction.ChunkerExtractor;
 import com.kairos.share.security.context.RequestContextProvider;
+import com.kairos.share.limits.Limit;
+import com.kairos.share.limits.LimitExceededException;
+import com.kairos.share.limits.LimitsProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +20,7 @@ import java.util.UUID;
 
 /**
  * Use case for uploading a source. It creates a new source, saves it to the repository,
- * and publishes a CreatedSourceEvent.
+ * and publishes a CreatedSourceEvent. Every limit is checked before anything is stored or published.
  */
 @Component
 public class UploadSourceUseCase {
@@ -29,13 +32,15 @@ public class UploadSourceUseCase {
 
     private final ChunkerExtractor chunkerExtractor;
     private final RequestContextProvider requestContextProvider;
+    private final LimitsProperties limits;
 
-    public UploadSourceUseCase(SourceRepository sourceRepository, ChunkRepository chunkRepository, SourceEventPublisher eventPublisher, ChunkerExtractor chunkerExtractor, RequestContextProvider requestContextProvider) {
+    public UploadSourceUseCase(SourceRepository sourceRepository, ChunkRepository chunkRepository, SourceEventPublisher eventPublisher, ChunkerExtractor chunkerExtractor, RequestContextProvider requestContextProvider, LimitsProperties limits) {
         this.sourceRepository = sourceRepository;
         this.chunkRepository = chunkRepository;
         this.eventPublisher = eventPublisher;
         this.chunkerExtractor = chunkerExtractor;
         this.requestContextProvider = requestContextProvider;
+        this.limits = limits;
     }
 
     /**
@@ -45,6 +50,9 @@ public class UploadSourceUseCase {
      */
     @Transactional
     public UUID execute(UploadSourceCommand command) {
+        LimitExceededException.check(Limit.TITLE, command.title().length(), limits.maxTitleLength());
+        LimitExceededException.check(Limit.CONTENT, command.content().length(), limits.maxContentLength());
+
         UUID authorId = requestContextProvider.getRequestContext().userId();
         Optional<Source> existingSource = Optional
                 .ofNullable(sourceRepository.findByAuthorIdAndTitleAndContent(authorId, command.title(), command.content()))
@@ -53,10 +61,13 @@ public class UploadSourceUseCase {
             return existingSource.get().getId();
         }
 
+        LimitExceededException.check(
+                Limit.SOURCES, sourceRepository.countByAuthorId(authorId) + 1, limits.maxSourcesPerUser());
+        var chunks = chunkerExtractor.extract(command.content());
+        LimitExceededException.check(Limit.CHUNKS, chunks.size(), limits.maxChunks());
+
         var source = Source.create(command.title(), command.content(), authorId);
         sourceRepository.save(source);
-
-        var chunks = chunkerExtractor.extract(command.content());
 
         for (int i = 0; i < chunks.size(); i++) {
             chunkRepository.save(Chunk.create(source, chunks.get(i), i));

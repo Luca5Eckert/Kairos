@@ -20,6 +20,8 @@ import com.kairos.module.context_engine.domain.port.semantic.SemanticSearch;
 import com.kairos.module.context_engine.infrastructure.config.RetrievalProperties;
 import com.kairos.share.security.context.RequestContextProvider;
 import com.kairos.module.context_engine.domain.model.retrieval.path.ConceptPathFinder;
+import com.kairos.share.limits.Limit;
+import com.kairos.share.limits.LimitExceededException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -45,6 +47,9 @@ public class SearchSourceUseCase {
     private final RetrievalProperties retrievalProperties;
 
     public SearchResult execute(SearchSourceQuery query) {
+        LimitExceededException.check(
+                Limit.QUESTION, query.searchTerm().length(), retrievalProperties.maxQuestionLength());
+
         UUID userId = requestContextProvider.getRequestContext().userId();
 
         Question question = questionFor(query, userId);
