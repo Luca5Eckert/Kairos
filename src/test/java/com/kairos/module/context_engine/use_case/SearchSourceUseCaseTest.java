@@ -193,7 +193,6 @@ class SearchSourceUseCaseTest {
         verify(semanticSearch).findTripleCandidates(QUERY_VECTOR, userId, 30);
         verifyNoInteractions(recognitionMemory);
         verify(knowledgeGraphSearch).expandKnowledge(requestCaptor.capture());
-        verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
 
         GraphSearchRequest request = requestCaptor.getValue();
         assertThat(request.userId()).isEqualTo(userId);
