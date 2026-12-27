@@ -35,7 +35,7 @@ public class GlobalHandlerException {
             case CHUNKS, SOURCES -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
         countRejection(e.limit().reason());
-        log.warn("[{}] {} {} | Limit exceeded: {}", status.value(), request.getMethod(), request.getRequestURI(), e.limit());
+        log.warn("[{}] Limit exceeded: {}", status.value(), e.limit());
 
         var response = ErrorResponse.toInstance(
                 status.value(),
