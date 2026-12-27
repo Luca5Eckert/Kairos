@@ -31,11 +31,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     public RateLimitFilter(RateLimitProperties properties, RateLimiter rateLimiter, MeterRegistry meterRegistry,
                            HandlerExceptionResolver exceptionResolver) {
         this.rules = List.of(
-                new Rule("auth", null, "/auth/**", properties.auth(), true),
-                new Rule("search", HttpMethod.POST, "/sources/search", properties.search(), false),
-                new Rule("upload", HttpMethod.POST, "/sources", properties.upload(), false),
-                new Rule("upload", HttpMethod.POST, "/sources/*/retry", properties.upload(), false),
-                new Rule("read", null, "/**", properties.read(), false)
+                Rule.of("auth", null, "/auth/**", properties.auth(), true),
+                Rule.of("search", HttpMethod.POST, "/sources/search", properties.search(), false),
+                Rule.of("upload", HttpMethod.POST, "/sources", properties.upload(), false),
+                Rule.of("upload", HttpMethod.POST, "/sources/*/retry", properties.upload(), false),
+                Rule.of("read", null, "/**", properties.read(), false)
         );
         this.rateLimiter = rateLimiter;
         this.meterRegistry = meterRegistry;
@@ -74,8 +74,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record Rule(String policyName, RequestMatcher matcher, String pattern, RateLimitPolicy policy,
                         boolean byAddress) {
 
-        Rule(String policyName, HttpMethod method, String pattern, RateLimitPolicy policy, boolean byAddress) {
-            this(policyName, PathPatternRequestMatcher.withDefaults().matcher(method, pattern), pattern, policy, byAddress);
+        /** @param method null for every method */
+        static Rule of(String policyName, HttpMethod method, String pattern, RateLimitPolicy policy, boolean byAddress) {
+            return new Rule(policyName, PathPatternRequestMatcher.withDefaults().matcher(method, pattern), pattern,
+                    policy, byAddress);
         }
 
         boolean matches(HttpServletRequest request) {
