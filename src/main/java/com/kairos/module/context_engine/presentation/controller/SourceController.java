@@ -11,10 +11,14 @@ import com.kairos.module.context_engine.presentation.dto.request.UploadSourceReq
 import com.kairos.module.context_engine.presentation.dto.response.ContextResponse;
 import com.kairos.module.context_engine.presentation.dto.response.ProgressUploadResponse;
 import com.kairos.module.context_engine.presentation.mapper.SourceMapper;
+import com.kairos.module.context_engine.presentation.dto.response.UploadSourceResponse;
+import com.kairos.module.context_engine.application.use_case.GetSourceUseCase;
+import com.kairos.module.context_engine.presentation.dto.response.SourceResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.net.URI;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/sources")
@@ -24,32 +28,35 @@ public class SourceController {
     private final SearchSourceUseCase searchSourceUseCase;
     private final GetAllSourceProgressUploadUseCase getAllSourceProgressUploadUseCase;
     private final RetrySourceContextUseCase retrySourceContextUseCase;
+    private final GetSourceUseCase getSourceUseCase;
 
     private final SourceMapper mapper;
 
     public SourceController(UploadSourceUseCase uploadSourceUseCase, SearchSourceUseCase searchSourceUseCase,
                             GetAllSourceProgressUploadUseCase getAllSourceProgressUploadUseCase,
-                            RetrySourceContextUseCase retrySourceContextUseCase, SourceMapper mapper) {
+                            RetrySourceContextUseCase retrySourceContextUseCase, GetSourceUseCase getSourceUseCase,
+                            SourceMapper mapper) {
         this.uploadSourceUseCase = uploadSourceUseCase;
         this.searchSourceUseCase = searchSourceUseCase;
         this.getAllSourceProgressUploadUseCase = getAllSourceProgressUploadUseCase;
         this.retrySourceContextUseCase = retrySourceContextUseCase;
+        this.getSourceUseCase = getSourceUseCase;
         this.mapper = mapper;
     }
 
     @PostMapping
-    public ResponseEntity<Void> uploadSource(
+    public ResponseEntity<UploadSourceResponse> uploadSource(
             @RequestBody @Valid UploadSourceRequest request
     ) {
         var command = UploadSourceCommand.of(
                 request.title(),
                 request.content()
         );
-        uploadSourceUseCase.execute(command);
+        UUID sourceId = uploadSourceUseCase.execute(command);
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .build();
+                .created(URI.create("/sources/" + sourceId))
+                .body(new UploadSourceResponse(sourceId));
     }
 
     @PostMapping("/search")
@@ -69,8 +76,13 @@ public class SourceController {
         return ResponseEntity.ok(mapper.toProgressUploadResponse(result));
     }
 
+    @GetMapping("/{sourceId}")
+    public ResponseEntity<SourceResponse> getSource(@PathVariable UUID sourceId) {
+        return ResponseEntity.ok(SourceResponse.of(getSourceUseCase.execute(sourceId)));
+    }
+
     @PostMapping("/{sourceId}/retry")
-    public ResponseEntity<Void> retrySourceContext(@PathVariable java.util.UUID sourceId) {
+    public ResponseEntity<Void> retrySourceContext(@PathVariable UUID sourceId) {
         retrySourceContextUseCase.execute(sourceId);
         return ResponseEntity.accepted().build();
     }

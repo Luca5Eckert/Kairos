@@ -22,7 +22,7 @@ History remains inside the `context_engine` module, under the history domain.
 User 1 ── N Question 1 ── N Answer
 ```
 
-`Question` represents a user query. `Answer` represents one complete retrieval execution for that question. Re-executing or regenerating a question creates a new answer instead of overwriting historical data.
+`Question` represents a user query. `Answer` represents one complete retrieval execution for that question. Re-executing or regenerating a question creates a new answer instead of overwriting historical data. A question is unique per user: texts that differ only in case, spacing, or final punctuation are the same question.
 
 An answer persists the following relational fields:
 
@@ -39,13 +39,15 @@ There is no separate `RetrievalTrace` entity or table.
 - retrieval version and parameters;
 - graph seeds and their weights;
 - selected ranked passages with correlation IDs, selected content, rank, final score, dense score, graph score, and source;
-- activated triples with correlation data, structural relation weight, and activation score when available.
+- since version 2, the title of the source and the position of each passage in it;
+- activated triples with correlation data, structural relation weight, and activation score when available;
+- since version 2, the ordered path between the concepts of the question, built only from the activated triples.
 
 The snapshot is immutable after creation. Its embedded IDs are correlation values, not mandatory FKs to the current chunks, sources, or triples. An answer is readable as a complete historical result without querying PostgreSQL content tables or Neo4j.
 
 Snapshots must exclude query and passage embeddings and full source documents.
 
-`schemaVersion` is mandatory so readers can handle future changes to the JSON structure.
+`schemaVersion` is mandatory so readers can handle future changes to the JSON structure. Version 1 answers remain readable: the fields added in version 2 are null, and the path is empty.
 
 ## Consequences
 

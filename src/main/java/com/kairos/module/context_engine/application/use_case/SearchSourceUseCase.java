@@ -19,6 +19,7 @@ import com.kairos.module.context_engine.domain.port.recognition.RecognitionMemor
 import com.kairos.module.context_engine.domain.port.semantic.SemanticSearch;
 import com.kairos.module.context_engine.infrastructure.config.RetrievalProperties;
 import com.kairos.share.security.context.RequestContextProvider;
+import com.kairos.module.context_engine.domain.model.retrieval.path.ConceptPathFinder;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -62,14 +63,18 @@ public class SearchSourceUseCase {
                                 retrievalProperties.recognitionSeedLimit())).orElse(List.of()));
 
         List<GraphSeed> seeds = instanceSeedsFromCandidates(passageCandidates, conceptSeeds);
-        SearchResult result = retrieve(userId, seeds);
+        SearchResult result = retrieve(userId, seeds, conceptSeeds);
 
-        saveAnswer(question, seeds, passageCandidates, result);
+        Answer answer = saveAnswer(question, seeds, passageCandidates, result);
 
-        return result;
+        return result.savedAs(question.id(), answer.id());
     }
 
-    private SearchResult retrieve(UUID userId, List<GraphSeed> seeds) {
+    /**
+     * @param conceptSeeds concepts recognized in the question, including the ones too weak to rank passages,
+     *                     because they can still be an end of the path
+     */
+    private SearchResult retrieve(UUID userId, List<GraphSeed> seeds, List<GraphSeed> conceptSeeds) {
         if (seeds.isEmpty()) {
             return SearchResult.empty();
         }
@@ -81,17 +86,20 @@ public class SearchSourceUseCase {
                 ? List.of()
                 : semanticSearch.hydrateAndRankChunks(graphResult.scoredPassages(), userId);
 
-        return SearchResult.from(filterActivatedTriples(graphResult.activatedTriples(), chunks), chunks);
+        List<KnowledgeTriple> triples = filterActivatedTriples(graphResult.activatedTriples(), chunks);
+        return SearchResult.from(triples, chunks, ConceptPathFinder.find(conceptSeeds, triples));
     }
 
-    private void saveAnswer(Question question, List<GraphSeed> seeds, List<PassageCandidate> candidates, SearchResult result) {
+    private Answer saveAnswer(Question question, List<GraphSeed> seeds, List<PassageCandidate> candidates, SearchResult result) {
         Map<UUID, Double> denseScores = candidates.stream()
                 .collect(Collectors.toMap(PassageCandidate::chunkId, PassageCandidate::denseScore, (first, ignored) -> first));
         AnswerSnapshot snapshot = AnswerSnapshot.from(
-                parameters(), seeds, result.chunks(), denseScores, result.knowledgeTriples()
+                parameters(), seeds, result.chunks(), denseScores, result.knowledgeTriples(), result.path()
         );
 
-        historyRepository.saveAnswer(Answer.create(question.id(), snapshot));
+        Answer answer = Answer.create(question.id(), snapshot);
+        historyRepository.saveAnswer(answer);
+        return answer;
     }
 
     private AnswerSnapshot.RetrievalParameters parameters() {
@@ -107,14 +115,15 @@ public class SearchSourceUseCase {
 
     private Question questionFor(SearchSourceQuery query, UUID userId) {
         if (query.questionId() != null) {
-            return historyRepository.findQuestionByIdAndUserId(query.questionId(), userId)
+            Question question = historyRepository.findQuestionByIdAndUserId(query.questionId(), userId)
                     .orElseThrow(() -> new EntityNotFoundException("History resource not found"));
+            historyRepository.findQuestionByTextAndUserId(query.searchTerm(), userId)
+                    .filter(question::equals)
+                    .orElseThrow(() -> new IllegalArgumentException("The text does not match the informed question"));
+            return question;
         }
 
-        Question question = Question.create(userId, query.searchTerm());
-        historyRepository.saveQuestion(question);
-
-        return question;
+        return historyRepository.saveQuestion(Question.create(userId, query.searchTerm()));
     }
 
     private List<GraphSeed> instanceSeedsFromCandidates(List<PassageCandidate> passageCandidates, List<GraphSeed> conceptSeeds) {

@@ -1,29 +1,25 @@
 package com.kairos.module.context_engine.presentation.dto.response;
 
-import com.kairos.module.context_engine.domain.model.knowledge.KnowledgeTriple;
-import com.kairos.module.context_engine.domain.model.retrieval.ranking.RankedChunk;
+import com.kairos.module.context_engine.domain.model.SearchResult;
 
 import java.util.List;
+import java.util.UUID;
 
 public record ContextResponse(
-    List<KnowledgeTripleResponse> knowledgeGraph,
-    List<ChunkContextResponse> chunkContexts
+        List<KnowledgeTripleResponse> knowledgeGraph,
+        List<ChunkContextResponse> chunkContexts,
+        UUID questionId,
+        UUID answerId,
+        List<PathStepResponse> path
 ) {
 
-    public static ContextResponse of(
-            List<KnowledgeTriple> knowledgeTriples,
-            List<RankedChunk> chunks
-    ) {
-        List<KnowledgeTripleResponse> knowledgeTripleResponses = knowledgeTriples.stream()
-                .map(KnowledgeTripleResponse::of)
-                .toList();
-
-        List<ChunkContextResponse> chunkContextResponses = chunks.stream()
-                .map(ChunkContextResponse::of)
-                .toList();
-
-        return new ContextResponse(knowledgeTripleResponses, chunkContextResponses);
+    public static ContextResponse of(SearchResult result) {
+        return new ContextResponse(
+                result.knowledgeTriples().stream().map(KnowledgeTripleResponse::of).toList(),
+                result.chunks().stream().map(ChunkContextResponse::of).toList(),
+                result.questionId(),
+                result.answerId(),
+                result.path().stream().map(PathStepResponse::of).toList()
+        );
     }
-
-
 }

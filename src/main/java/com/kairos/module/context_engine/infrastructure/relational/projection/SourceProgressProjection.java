@@ -4,7 +4,7 @@ public interface SourceProgressProjection {
 
     java.util.UUID getId();
     String getTitle();
-    String getContent();
+    java.time.Instant getCreatedAt();
     java.util.UUID getAuthorId();
     int getTotalChunks();
     int getPendingChunks();

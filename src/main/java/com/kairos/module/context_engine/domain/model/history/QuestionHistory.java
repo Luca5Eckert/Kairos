@@ -3,13 +3,17 @@ package com.kairos.module.context_engine.domain.model.history;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * @param hasAnswer whether the latest execution found any passage, or null when none was completed
+ */
 public record QuestionHistory(
         UUID id,
         UUID userId,
         String text,
         Instant createdAt,
         long answerCount,
-        Instant latestAnswerAt
+        Instant latestAnswerAt,
+        Boolean hasAnswer
 ) {
     public QuestionHistory {
         if (id == null || userId == null || text == null || text.isBlank() || createdAt == null
@@ -17,10 +21,5 @@ public record QuestionHistory(
             throw new IllegalArgumentException("Question history fields are invalid");
         }
         text = text.trim();
-    }
-
-    public static QuestionHistory from(Question question, long answerCount, Instant latestAnswerAt) {
-        return new QuestionHistory(question.id(), question.userId(), question.text(), question.createdAt(),
-                answerCount, latestAnswerAt);
     }
 }

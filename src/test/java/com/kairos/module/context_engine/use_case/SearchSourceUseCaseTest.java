@@ -25,6 +25,9 @@ import com.kairos.module.context_engine.domain.port.semantic.SemanticSearch;
 import com.kairos.module.context_engine.infrastructure.config.RetrievalProperties;
 import com.kairos.share.security.context.RequestContext;
 import com.kairos.share.security.context.RequestContextProvider;
+import com.kairos.module.context_engine.domain.model.history.Question;
+import com.kairos.module.context_engine.domain.model.history.Answer;
+import com.kairos.module.context_engine.domain.model.history.AnswerSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,6 +49,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SearchSourceUseCase")
@@ -86,6 +91,75 @@ class SearchSourceUseCaseTest {
         source = new Source(UUID.randomUUID(), "Philosophy of Mind", "Source content", userId);
         when(requestContextProvider.getRequestContext())
                 .thenReturn(new RequestContext(userId, "lucas@example.com", List.of()));
+        lenient().when(historyRepository.saveQuestion(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private static void assertEmpty(SearchResult result) {
+        assertThat(result.chunks()).isEmpty();
+        assertThat(result.knowledgeTriples()).isEmpty();
+        assertThat(result.path()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("returns the stored question and answer ids and the path saved with the answer")
+    void returnsHistoryIdsAndPath() {
+        UUID chunkId = UUID.randomUUID();
+        Question stored = Question.create(userId, "Spring");
+        KnowledgeTriple triple = KnowledgeTriple.create(
+                "spring", "USES", "postgres", Passage.fromChunkId(chunkId), 0.8);
+        List<ScoredPassage> passages = List.of(new ScoredPassage(chunkId, 0.9));
+        List<GraphSeed> seeds = List.of(GraphSeed.concept("spring", 0.9), GraphSeed.concept("postgres", 0.5));
+        TripleCandidate candidate = new TripleCandidate("key", "spring", "USES", "postgres", chunkId, 0.9);
+        when(historyRepository.saveQuestion(any())).thenReturn(stored);
+        when(embeddingPort.embed("spring?")).thenReturn(QUERY_VECTOR);
+        when(semanticSearch.findPassageCandidate(QUERY_VECTOR, userId, 10)).thenReturn(List.of());
+        when(semanticSearch.findTripleCandidates(QUERY_VECTOR, userId, 30)).thenReturn(List.of(candidate));
+        when(recognitionMemory.recognize("spring?", List.of(candidate), 10)).thenReturn(seeds);
+        when(knowledgeGraphSearch.expandKnowledge(any(GraphSearchRequest.class)))
+                .thenReturn(new GraphSearchResult(passages, List.of(triple)));
+        when(semanticSearch.hydrateAndRankChunks(passages, userId))
+                .thenReturn(List.of(rankedChunk(chunkId, 1, 0.9)));
+
+        SearchResult result = useCase.execute(new SearchSourceQuery("spring?"));
+
+        ArgumentCaptor<Answer> answer = ArgumentCaptor.forClass(Answer.class);
+        verify(historyRepository).saveAnswer(answer.capture());
+        assertThat(result.questionId()).isEqualTo(stored.id());
+        assertThat(result.answerId()).isEqualTo(answer.getValue().id());
+        assertThat(answer.getValue().questionId()).isEqualTo(stored.id());
+        assertThat(result.path()).hasSize(1);
+        assertThat(answer.getValue().snapshot().seeds())
+                .extracting(AnswerSnapshot.GraphSeedSnapshot::concept)
+                .containsExactly("spring");
+        assertThat(answer.getValue().snapshot().path()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("adds the answer to the informed question when the text is the same")
+    void addsTheAnswerToTheInformedQuestion() {
+        Question stored = Question.create(userId, SEARCH_TERM);
+        when(historyRepository.findQuestionByIdAndUserId(stored.id(), userId)).thenReturn(Optional.of(stored));
+        when(historyRepository.findQuestionByTextAndUserId(SEARCH_TERM, userId)).thenReturn(Optional.of(stored));
+        when(embeddingPort.embed(SEARCH_TERM)).thenReturn(QUERY_VECTOR);
+
+        SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM, stored.id()));
+
+        assertThat(result.questionId()).isEqualTo(stored.id());
+        verify(historyRepository, never()).saveQuestion(any());
+    }
+
+    @Test
+    @DisplayName("rejects a text that is not the one of the informed question")
+    void rejectsATextThatDoesNotMatchTheInformedQuestion() {
+        Question stored = Question.create(userId, "Another question");
+        when(historyRepository.findQuestionByIdAndUserId(stored.id(), userId)).thenReturn(Optional.of(stored));
+        when(historyRepository.findQuestionByTextAndUserId(SEARCH_TERM, userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> useCase.execute(new SearchSourceQuery(SEARCH_TERM, stored.id())))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verify(historyRepository, never()).saveAnswer(any());
+        verifyNoInteractions(embeddingPort);
     }
 
     @Test
@@ -126,7 +200,7 @@ class SearchSourceUseCaseTest {
         assertThat(request.seeds())
                 .extracting(seed -> seed.weight())
                 .containsExactly(0.91, 0.82);
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
     }
 
     @Test
@@ -211,7 +285,7 @@ class SearchSourceUseCaseTest {
                     assertThat(((ConceptSeedTarget) seed.target()).concept().name()).isEqualTo("spring");
                     assertThat(seed.weight()).isEqualTo(0.88);
                 });
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
     }
 
     @Test
@@ -324,7 +398,7 @@ class SearchSourceUseCaseTest {
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
         verifyNoInteractions(knowledgeGraphSearch);
         verifyNoInteractions(recognitionMemory);
         verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
@@ -349,7 +423,7 @@ class SearchSourceUseCaseTest {
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
         verifyNoInteractions(knowledgeGraphSearch);
         verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
     }
@@ -373,7 +447,7 @@ class SearchSourceUseCaseTest {
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
         verifyNoInteractions(knowledgeGraphSearch);
         verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
     }
@@ -390,7 +464,7 @@ class SearchSourceUseCaseTest {
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
         verifyNoInteractions(knowledgeGraphSearch);
         verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
     }
@@ -443,7 +517,7 @@ class SearchSourceUseCaseTest {
 
         SearchResult result = useCase.execute(new SearchSourceQuery(SEARCH_TERM));
 
-        assertThat(result).isEqualTo(SearchResult.empty());
+        assertEmpty(result);
         verify(semanticSearch, never()).hydrateAndRankChunks(any(), any(UUID.class));
     }
 

@@ -16,6 +16,8 @@ public interface JpaSourceRepository extends JpaRepository<SourceEntity, UUID> {
 
     Optional<SourceEntity> findFirstByAuthorIdAndTitleAndContent(UUID authorId, String title, String content);
 
+    Optional<SourceEntity> findFirstByIdAndAuthorId(UUID id, UUID authorId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<SourceEntity> findLockedById(UUID id);
 
@@ -32,7 +34,7 @@ public interface JpaSourceRepository extends JpaRepository<SourceEntity, UUID> {
             SELECT
                 s.id AS id,
                 s.title AS title,
-                s.content AS content,
+                s.createdAt AS createdAt,
                 s.authorId AS authorId,
                 COUNT(c.id) AS totalChunks,
                 COALESCE(
@@ -54,7 +56,8 @@ public interface JpaSourceRepository extends JpaRepository<SourceEntity, UUID> {
             FROM SourceEntity s
             LEFT JOIN s.chunkEntities c
             WHERE s.authorId = :authorId
-            GROUP BY s.id, s.title, s.content, s.authorId
+            GROUP BY s.id, s.title, s.createdAt, s.authorId
+            ORDER BY s.createdAt DESC, s.id
             """)
     List<SourceProgressProjection> findAllSourcesProgressByAuthorId(
             @Param("authorId") UUID authorId

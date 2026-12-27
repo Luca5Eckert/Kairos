@@ -22,6 +22,8 @@ public interface SourceRepository {
      */
     Optional<Source> findById(UUID id);
 
+    Optional<Source> findByIdAndAuthorId(UUID id, UUID authorId);
+
     /** Locks the source until the current transaction ends. */
     Optional<Source> findByIdForUpdate(UUID id);
 
@@ -37,7 +39,7 @@ public interface SourceRepository {
     List<Source> findAll(int k);
 
     /**
-     * Retrieve a list of source progress for a specific author.
+     * Retrieve a list of source progress for a specific author, newest first. The source content is not loaded.
      * @param authorId The unique identifier of the author.
      * @return A list of source progress for the specified author.
      */

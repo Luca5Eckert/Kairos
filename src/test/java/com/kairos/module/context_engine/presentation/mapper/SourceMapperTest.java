@@ -54,6 +54,9 @@ class SourceMapperTest {
         assertThat(response.chunkContexts().getFirst().rank()).isEqualTo(1);
         assertThat(response.chunkContexts().getFirst().score()).isEqualTo(0.95);
         assertThat(response.chunkContexts().getFirst().source()).isEqualTo(RetrievalSource.HYBRID);
+        assertThat(response.chunkContexts().getFirst().sourceId()).isEqualTo(sourceId);
+        assertThat(response.chunkContexts().getFirst().sourceTitle()).isEqualTo("RAG notes");
+        assertThat(response.chunkContexts().getFirst().chunkIndex()).isZero();
     }
 
     @Test

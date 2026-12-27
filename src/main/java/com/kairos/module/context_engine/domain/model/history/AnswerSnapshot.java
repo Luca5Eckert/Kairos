@@ -5,21 +5,28 @@ import com.kairos.module.context_engine.domain.model.retrieval.ranking.RankedChu
 import com.kairos.module.context_engine.domain.model.retrieval.seed.ConceptSeedTarget;
 import com.kairos.module.context_engine.domain.model.retrieval.seed.GraphSeed;
 import com.kairos.module.context_engine.domain.model.retrieval.seed.PassageSeedTarget;
+import com.kairos.module.context_engine.domain.model.retrieval.path.PathStep;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-/** Immutable, self-contained persistence representation of a retrieval execution. */
+/**
+ * Immutable, self-contained persistence representation of a retrieval execution.
+ *
+ * <p>Version 2 added the concept path and, in each passage, the source title and chunk index.
+ * Snapshots of version 1 are read with an empty path and null in those passage fields.
+ */
 public record AnswerSnapshot(
         String retrievalVersion,
         RetrievalParameters parameters,
         List<GraphSeedSnapshot> seeds,
         List<RankedPassageSnapshot> rankedPassages,
-        List<ActivatedTripleSnapshot> activatedTriples
+        List<ActivatedTripleSnapshot> activatedTriples,
+        List<PathStepSnapshot> path
 ) {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     public AnswerSnapshot {
         if (retrievalVersion == null || retrievalVersion.isBlank() || parameters == null
@@ -29,6 +36,7 @@ public record AnswerSnapshot(
         seeds = List.copyOf(seeds);
         rankedPassages = List.copyOf(rankedPassages);
         activatedTriples = List.copyOf(activatedTriples);
+        path = path == null ? List.of() : List.copyOf(path);
     }
 
     public static AnswerSnapshot from(
@@ -36,7 +44,8 @@ public record AnswerSnapshot(
             List<GraphSeed> seeds,
             List<RankedChunk> rankedChunks,
             Map<UUID, Double> denseScores,
-            List<KnowledgeTriple> activatedTriples
+            List<KnowledgeTriple> activatedTriples,
+            List<PathStep> path
     ) {
         return new AnswerSnapshot(
                 "hipporag-2",
@@ -44,7 +53,8 @@ public record AnswerSnapshot(
                 IntStream.range(0, seeds.size()).mapToObj(index -> GraphSeedSnapshot.from(seeds.get(index), index)).toList(),
                 rankedChunks.stream().map(chunk -> RankedPassageSnapshot.from(chunk, denseScores.get(chunk.chunk().getId()))).toList(),
                 IntStream.range(0, activatedTriples.size())
-                        .mapToObj(index -> ActivatedTripleSnapshot.from(activatedTriples.get(index), index)).toList()
+                        .mapToObj(index -> ActivatedTripleSnapshot.from(activatedTriples.get(index), index)).toList(),
+                path.stream().map(PathStepSnapshot::from).toList()
         );
     }
 
@@ -60,10 +70,12 @@ public record AnswerSnapshot(
     }
 
     public record RankedPassageSnapshot(UUID chunkId, UUID sourceId, String content, int rank, double finalScore,
-                                        Double denseScore, double graphScore, String retrievalSource) {
+                                        Double denseScore, double graphScore, String retrievalSource,
+                                        String sourceTitle, Integer chunkIndex) {
         static RankedPassageSnapshot from(RankedChunk chunk, Double denseScore) {
             return new RankedPassageSnapshot(chunk.chunk().getId(), chunk.chunk().getSource().getId(),
-                    chunk.chunk().getContent(), chunk.rank(), chunk.score(), denseScore, chunk.score(), chunk.source().name());
+                    chunk.chunk().getContent(), chunk.rank(), chunk.score(), denseScore, chunk.score(), chunk.source().name(),
+                    chunk.chunk().getSource().getTitle(), chunk.chunk().getIndex());
         }
     }
 
@@ -72,6 +84,12 @@ public record AnswerSnapshot(
         static ActivatedTripleSnapshot from(KnowledgeTriple triple, int order) {
             return new ActivatedTripleSnapshot(null, triple.passage() == null ? null : triple.passage().chunkId(),
                     triple.subject().name(), triple.predicate(), triple.object().name(), null, triple.weight(), order);
+        }
+    }
+
+    public record PathStepSnapshot(String from, String predicate, String to, boolean reversed, UUID chunkId) {
+        static PathStepSnapshot from(PathStep step) {
+            return new PathStepSnapshot(step.from(), step.predicate(), step.to(), step.reversed(), step.chunkId());
         }
     }
 }
