@@ -12,6 +12,12 @@ import com.kairos.module.context_engine.presentation.controller.SourceController
 import com.kairos.module.context_engine.presentation.dto.response.ContextResponse;
 import com.kairos.module.context_engine.presentation.mapper.SourceMapper;
 import com.kairos.share.exception.GlobalHandlerException;
+import com.kairos.module.context_engine.application.use_case.GetSourceUseCase;
+import com.kairos.module.context_engine.domain.model.content.Chunk;
+import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkRelation;
+import com.kairos.module.context_engine.domain.model.content.reading.RelatedSource;
+import com.kairos.module.context_engine.domain.model.content.reading.SourceDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
+import jakarta.persistence.EntityNotFoundException;
 
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
@@ -51,6 +59,9 @@ class SourceControllerTest {
     private RetrySourceContextUseCase retrySourceContextUseCase;
 
     @Mock
+    private GetSourceUseCase getSourceUseCase;
+
+    @Mock
     private SourceMapper mapper;
 
     private MockMvc mockMvc;
@@ -62,6 +73,7 @@ class SourceControllerTest {
                 searchSourceUseCase,
                 getAllSourceProgressUploadUseCase,
                 retrySourceContextUseCase,
+                getSourceUseCase,
                 mapper
         ))
                 .setControllerAdvice(new GlobalHandlerException())
@@ -233,6 +245,38 @@ class SourceControllerTest {
 
         verify(getAllSourceProgressUploadUseCase).execute();
         verify(mapper).toProgressUploadResponse(progress);
+    }
+
+    @Test
+    void getSource_returnsChunksWithTheirTriplesAndRelatedSources() throws Exception {
+        Source source = new Source(UUID.randomUUID(), "RAG notes", "First. Second.", UUID.randomUUID(),
+                Instant.parse("2026-01-01T00:00:00Z"));
+        Chunk second = new Chunk(UUID.randomUUID(), source, "Second.", 1, ChunkProcessingStatus.PROCESSING, null);
+        Chunk first = new Chunk(UUID.randomUUID(), source, "First.", 0, ChunkProcessingStatus.COMPLETED, null);
+        when(getSourceUseCase.execute(source.getId())).thenReturn(SourceDetails.from(
+                source,
+                List.of(second, first),
+                List.of(new ChunkRelation(first.getId(), "rag", "USES", "graph")),
+                List.of(new RelatedSource(UUID.randomUUID(), "Graphs", List.of("graph")))
+        ));
+
+        mockMvc.perform(get("/sources/{sourceId}", source.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("RAG notes"))
+                .andExpect(jsonPath("$.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.chunks[0].content").value("First."))
+                .andExpect(jsonPath("$.chunks[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$.chunks[0].triples[0].object").value("graph"))
+                .andExpect(jsonPath("$.chunks[1].triples.length()").value(0))
+                .andExpect(jsonPath("$.relatedSources[0].sharedConcepts[0]").value("graph"));
+    }
+
+    @Test
+    void getSource_ofAnotherUserReturnsNotFound() throws Exception {
+        UUID sourceId = UUID.randomUUID();
+        when(getSourceUseCase.execute(sourceId)).thenThrow(new EntityNotFoundException("Source not found"));
+
+        mockMvc.perform(get("/sources/{sourceId}", sourceId)).andExpect(status().isNotFound());
     }
 
     @Test

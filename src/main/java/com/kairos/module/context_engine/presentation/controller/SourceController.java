@@ -12,6 +12,8 @@ import com.kairos.module.context_engine.presentation.dto.response.ContextRespons
 import com.kairos.module.context_engine.presentation.dto.response.ProgressUploadResponse;
 import com.kairos.module.context_engine.presentation.mapper.SourceMapper;
 import com.kairos.module.context_engine.presentation.dto.response.UploadSourceResponse;
+import com.kairos.module.context_engine.application.use_case.GetSourceUseCase;
+import com.kairos.module.context_engine.presentation.dto.response.SourceResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,16 +28,19 @@ public class SourceController {
     private final SearchSourceUseCase searchSourceUseCase;
     private final GetAllSourceProgressUploadUseCase getAllSourceProgressUploadUseCase;
     private final RetrySourceContextUseCase retrySourceContextUseCase;
+    private final GetSourceUseCase getSourceUseCase;
 
     private final SourceMapper mapper;
 
     public SourceController(UploadSourceUseCase uploadSourceUseCase, SearchSourceUseCase searchSourceUseCase,
                             GetAllSourceProgressUploadUseCase getAllSourceProgressUploadUseCase,
-                            RetrySourceContextUseCase retrySourceContextUseCase, SourceMapper mapper) {
+                            RetrySourceContextUseCase retrySourceContextUseCase, GetSourceUseCase getSourceUseCase,
+                            SourceMapper mapper) {
         this.uploadSourceUseCase = uploadSourceUseCase;
         this.searchSourceUseCase = searchSourceUseCase;
         this.getAllSourceProgressUploadUseCase = getAllSourceProgressUploadUseCase;
         this.retrySourceContextUseCase = retrySourceContextUseCase;
+        this.getSourceUseCase = getSourceUseCase;
         this.mapper = mapper;
     }
 
@@ -69,6 +74,11 @@ public class SourceController {
         var result = getAllSourceProgressUploadUseCase.execute();
 
         return ResponseEntity.ok(mapper.toProgressUploadResponse(result));
+    }
+
+    @GetMapping("/{sourceId}")
+    public ResponseEntity<SourceResponse> getSource(@PathVariable UUID sourceId) {
+        return ResponseEntity.ok(SourceResponse.of(getSourceUseCase.execute(sourceId)));
     }
 
     @PostMapping("/{sourceId}/retry")
