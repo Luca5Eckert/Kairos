@@ -83,7 +83,7 @@ class DenseFallbackIntegrationTest {
         try (Driver driver = GraphDatabase.driver("bolt://localhost:1", AuthTokens.none(), config)) {
             var graphSearch = new HippoRagKnowledgeGraphSearchAdapter(
                     new KnowledgeGraphGdsExecutor(driver, Duration.ofSeconds(1)),
-                    20, 0.85, 0.001, 600_000, new SimpleMeterRegistry());
+                    20, 0.85, 0.001, 600_000, Duration.ofSeconds(30), new SimpleMeterRegistry());
             var useCase = new SearchSourceUseCase(text -> vector(), graphSearch, semanticSearch,
                     (question, candidates, limit) -> List.of(),
                     () -> new RequestContext(userId, "user@example.com", List.of()),

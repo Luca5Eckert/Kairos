@@ -170,6 +170,7 @@ class RetrievalEvaluationIntegrationTest {
                 0.85d,
                 0.001d,
                 600_000L,
+                Duration.ofSeconds(30),
                 new SimpleMeterRegistry()
         );
 

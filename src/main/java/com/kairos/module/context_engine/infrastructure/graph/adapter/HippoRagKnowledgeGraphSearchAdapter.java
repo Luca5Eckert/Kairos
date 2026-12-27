@@ -29,6 +29,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -43,6 +47,7 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
     private final double dampingFactor;
     private final double scoreThreshold;
     private final Duration orphanMinAge;
+    private final Duration searchTimeout;
     private final Counter unavailable;
 
     public HippoRagKnowledgeGraphSearchAdapter(
@@ -51,6 +56,7 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
             @Value("${hipporag.ppr.damping-factor:0.85}")  double dampingFactor,
             @Value("${hipporag.ppr.score-threshold:0.001}") double scoreThreshold,
             @Value("${kairos.graph.orphan-min-age-ms:600000}") long orphanMinAgeMs,
+            @Value("${kairos.graph.search-timeout:10s}") Duration searchTimeout,
             MeterRegistry meterRegistry
     ) {
         this.executor       = executor;
@@ -58,6 +64,7 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
         this.dampingFactor  = dampingFactor;
         this.scoreThreshold = scoreThreshold;
         this.orphanMinAge   = Duration.ofMillis(orphanMinAgeMs);
+        this.searchTimeout  = searchTimeout;
         this.unavailable    = Counter.builder("kairos.retrieval.graph.unavailable")
                 .description("Searches answered only by the vector search because the graph was unavailable")
                 .register(meterRegistry);
@@ -70,6 +77,37 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
             return GraphSearchResult.empty();
         }
 
+        FutureTask<GraphSearchResult> search = new FutureTask<>(() -> search(request));
+        Thread.ofVirtual().name("graph-search").start(search);
+        try {
+            return search.get(searchTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            search.cancel(true);
+            throw unavailable(request, "timeout", e);
+        } catch (InterruptedException e) {
+            search.cancel(true);
+            Thread.currentThread().interrupt();
+            throw unavailable(request, "interrupted", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Neo4jException failure) {
+                throw unavailable(request, isMissingGdsProcedure(failure) ? "missing-gds" : failure.code(), failure);
+            }
+            if (e.getCause() instanceof RuntimeException failure) {
+                throw failure;
+            }
+            throw new IllegalStateException("Graph search failed", e.getCause());
+        }
+    }
+
+    private KnowledgeGraphUnavailableException unavailable(GraphSearchRequest request, String reason, Exception cause) {
+        unavailable.increment();
+        log.warn("Knowledge graph unavailable. mode=GRAPH_UNAVAILABLE userId={} reason={}",
+                request.userId(), reason, cause);
+        return new KnowledgeGraphUnavailableException("Knowledge graph is unavailable", cause);
+    }
+
+    /** Runs in its own thread, so the whole search has one time limit and still removes its projection. */
+    private GraphSearchResult search(GraphSearchRequest request) {
         WeightedGraphSeeds weightedSeeds = toWeightedSeeds(request);
 
         String graphName = GRAPH_NAME_PREFIX + UUID.randomUUID();
@@ -98,12 +136,6 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
                     scoredPassages,
                     toActivatedTriples(tripleRows, scoredPassages)
             );
-
-        } catch (Neo4jException e) {
-            unavailable.increment();
-            log.warn("Knowledge graph unavailable. mode=GRAPH_UNAVAILABLE userId={} code={} missingGds={}",
-                    request.userId(), e.code(), isMissingGdsProcedure(e), e);
-            throw new KnowledgeGraphUnavailableException("Knowledge graph is unavailable", e);
         } finally {
             if (projected) {
                 dropSafely(graphName);

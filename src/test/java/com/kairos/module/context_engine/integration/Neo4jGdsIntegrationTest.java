@@ -56,7 +56,7 @@ class Neo4jGdsIntegrationTest {
         UUID chunkB = UUID.randomUUID();
         KnowledgeGraphStoreAdapter store = new KnowledgeGraphStoreAdapter(new KnowledgeGraphMutationExecutor(driver()));
         KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001, 600_000, new SimpleMeterRegistry());
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 10, 0.85, 0.001, 600_000, Duration.ofSeconds(30), new SimpleMeterRegistry());
 
         store.saveAllForChunk(chunkA, userA, List.of(KnowledgeTriple.create(
                 "Spring", "USES", "Postgres", Passage.fromChunkId(chunkA), 1.0

@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.concurrent.TimeoutException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +43,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.mockito.Mockito.doAnswer;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("HippoRagKnowledgeGraphSearchAdapter")
@@ -58,7 +61,7 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12, 60_000, meterRegistry);
+        adapter = new HippoRagKnowledgeGraphSearchAdapter(executor, 7, 0.9, 0.12, 60_000, Duration.ofMillis(500), meterRegistry);
     }
 
     @Test
@@ -193,6 +196,22 @@ class HippoRagKnowledgeGraphSearchAdapterTest {
                 .hasCause(failure);
 
         verify(executor, never()).dropProjectedGraph(anyString());
+        assertThat(meterRegistry.get("kairos.retrieval.graph.unavailable").counter().count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("gives up when the whole search takes too long")
+    void givesUpWhenTheSearchTakesTooLong() {
+        doAnswer(invocation -> {
+            Thread.sleep(5_000);
+            return null;
+        }).when(executor).projectKnowledgeGraph(anyString(), eq(USER_ID));
+
+        assertTimeout(Duration.ofSeconds(3), () -> assertThatThrownBy(() -> adapter.expandKnowledge(
+                GraphSearchRequest.from(USER_ID, List.of(GraphSeed.passage(UUID.randomUUID(), 0.9)), 20)))
+                .isInstanceOf(KnowledgeGraphUnavailableException.class)
+                .hasCauseInstanceOf(TimeoutException.class));
+
         assertThat(meterRegistry.get("kairos.retrieval.graph.unavailable").counter().count()).isEqualTo(1);
     }
 

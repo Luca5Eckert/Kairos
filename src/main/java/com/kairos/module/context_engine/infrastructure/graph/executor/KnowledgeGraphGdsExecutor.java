@@ -186,7 +186,7 @@ public class KnowledgeGraphGdsExecutor {
     private final Driver neo4jDriver;
     private final TransactionConfig searchConfig;
 
-    /** @param searchTimeout longest time for each query of a search, so a slow graph does not hold the request */
+    /** @param searchTimeout longest time for each query, so Neo4j also stops the work of a search that gave up */
     public KnowledgeGraphGdsExecutor(
             Driver neo4jDriver,
             @Value("${kairos.graph.search-timeout:10s}") Duration searchTimeout

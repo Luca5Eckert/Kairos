@@ -102,7 +102,7 @@ class Neo4jGraphIntegrationTest {
         UUID userId = UUID.randomUUID();
         UUID chunkId = UUID.randomUUID();
         KnowledgeGraphGdsExecutor executor = new KnowledgeGraphGdsExecutor(driver(), Duration.ofSeconds(30));
-        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000, new SimpleMeterRegistry());
+        HippoRagKnowledgeGraphSearchAdapter search = new HippoRagKnowledgeGraphSearchAdapter(executor, 5, 0.85, 0.001, 600_000, Duration.ofSeconds(30), new SimpleMeterRegistry());
 
         assertThatThrownBy(() -> search.expandKnowledge(
                 GraphSearchRequest.from(userId, List.of(GraphSeed.passage(chunkId, 1.0)), 10)))

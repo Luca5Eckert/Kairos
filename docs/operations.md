@@ -49,7 +49,7 @@ When Neo4j or GDS fails or takes too long, the search still answers with the chu
 
 Each search that could not use the graph increments the counter `kairos.retrieval.graph.unavailable` and logs a warning. Failures of PostgreSQL, authentication, embeddings, or Gemini are not hidden by this fallback.
 
-There is no circuit breaker: during an outage, each search first waits for the Neo4j timeouts, about 5 to 10 seconds with the defaults. Reduce `NEO4J_CONNECTION_TIMEOUT` and `NEO4J_MAX_RETRY_TIME` for a faster answer.
+A search waits for the graph at most `KAIROS_GRAPH_SEARCH_TIMEOUT`, 10 seconds by default. There is no circuit breaker, so during an outage every search can wait that long. The ingestion is not affected by this limit and keeps the default retries of the Neo4j driver.
 
 ## PostgreSQL and Neo4j consistency
 
