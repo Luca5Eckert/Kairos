@@ -10,10 +10,11 @@ public record QuestionHistoryResponse(
         String text,
         Instant createdAt,
         long answerCount,
-        Instant latestExecutionAt
+        Instant latestExecutionAt,
+        Boolean hasAnswer
 ) {
     public static QuestionHistoryResponse of(QuestionHistory question) {
         return new QuestionHistoryResponse(question.id(), question.text(), question.createdAt(),
-                question.answerCount(), question.latestAnswerAt());
+                question.answerCount(), question.latestAnswerAt(), question.hasAnswer());
     }
 }

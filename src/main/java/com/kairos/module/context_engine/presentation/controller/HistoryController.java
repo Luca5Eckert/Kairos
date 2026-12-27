@@ -8,6 +8,8 @@ import com.kairos.module.context_engine.presentation.dto.response.AnswerHistoryR
 import com.kairos.module.context_engine.presentation.dto.response.AnswerHistorySummaryResponse;
 import com.kairos.module.context_engine.presentation.dto.response.HistoryPageResponse;
 import com.kairos.module.context_engine.presentation.dto.response.QuestionHistoryResponse;
+import com.kairos.module.context_engine.application.use_case.CompareHistoryAnswersUseCase;
+import com.kairos.module.context_engine.presentation.dto.response.AnswerComparisonResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +28,7 @@ public class HistoryController {
     private final GetHistoryQuestionUseCase getHistoryQuestionUseCase;
     private final ListHistoryAnswersUseCase listHistoryAnswersUseCase;
     private final GetHistoryAnswerUseCase getHistoryAnswerUseCase;
+    private final CompareHistoryAnswersUseCase compareHistoryAnswersUseCase;
 
     @GetMapping("/questions")
     public ResponseEntity<HistoryPageResponse<QuestionHistoryResponse>> listQuestions(
@@ -54,5 +57,12 @@ public class HistoryController {
     @GetMapping("/answers/{answerId}")
     public ResponseEntity<AnswerHistoryResponse> getAnswer(@PathVariable UUID answerId) {
         return ResponseEntity.ok(AnswerHistoryResponse.of(getHistoryAnswerUseCase.execute(answerId)));
+    }
+
+    @GetMapping("/answers/{answerId}/compare/{otherAnswerId}")
+    public ResponseEntity<AnswerComparisonResponse> compareAnswers(@PathVariable UUID answerId,
+                                                                   @PathVariable UUID otherAnswerId) {
+        return ResponseEntity.ok(AnswerComparisonResponse.of(
+                compareHistoryAnswersUseCase.execute(answerId, otherAnswerId)));
     }
 }

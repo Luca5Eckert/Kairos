@@ -32,6 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 @ExtendWith(MockitoExtension.class)
 class SourceControllerTest {
@@ -68,6 +70,9 @@ class SourceControllerTest {
 
     @Test
     void uploadSource_postsSourceAndReturnsCreated() throws Exception {
+        UUID sourceId = UUID.randomUUID();
+        when(uploadSourceUseCase.execute(any())).thenReturn(sourceId);
+
         mockMvc.perform(post("/sources")
                         .contentType("application/json")
                         .content("""
@@ -76,7 +81,9 @@ class SourceControllerTest {
                                   "content": "Knowledge graphs improve retrieval."
                                 }
                                 """))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/sources/" + sourceId))
+                .andExpect(jsonPath("$.sourceId").value(sourceId.toString()));
 
         verify(uploadSourceUseCase).execute(argThat(command ->
                 command.title().equals("RAG notes")
@@ -146,7 +153,7 @@ class SourceControllerTest {
     @Test
     void searchSourceContext_usesPostSearchEndpoint() throws Exception {
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
 
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("How does graph retrieval work?")
@@ -162,7 +169,9 @@ class SourceControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.knowledgeGraph.length()").value(0))
-                .andExpect(jsonPath("$.chunkContexts.length()").value(0));
+                .andExpect(jsonPath("$.chunkContexts.length()").value(0))
+                .andExpect(jsonPath("$.questionId").value(response.questionId().toString()))
+                .andExpect(jsonPath("$.answerId").value(response.answerId().toString()));
 
         verify(mapper).toContextResponse(result);
     }
@@ -251,7 +260,7 @@ class SourceControllerTest {
     void searchSourceContext_passesExistingQuestionId() throws Exception {
         UUID questionId = UUID.randomUUID();
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("Repeat this question") && questionId.equals(query.questionId())
         ))).thenReturn(result);

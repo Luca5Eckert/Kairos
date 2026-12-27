@@ -16,8 +16,5 @@ public class QuestionEntity {
     @Column(nullable = false, columnDefinition = "TEXT") private String text;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
 
-    public static QuestionEntity of(Question question) {
-        return new QuestionEntity(question.id(), question.userId(), question.text(), question.createdAt());
-    }
     public Question toDomain() { return new Question(id, userId, text, createdAt); }
 }

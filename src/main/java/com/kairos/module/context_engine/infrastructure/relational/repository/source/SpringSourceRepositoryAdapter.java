@@ -33,6 +33,12 @@ public class SpringSourceRepositoryAdapter implements SourceRepository {
     }
 
     @Override
+    public Optional<Source> findByIdAndAuthorId(UUID id, UUID authorId) {
+        return jpaSourceRepository.findFirstByIdAndAuthorId(id, authorId)
+                .map(SourceEntity::toDomain);
+    }
+
+    @Override
     public Optional<Source> findByIdForUpdate(UUID id) {
         return jpaSourceRepository.findLockedById(id)
                 .map(SourceEntity::toDomain);
@@ -67,7 +73,7 @@ public class SpringSourceRepositoryAdapter implements SourceRepository {
 
         return sourceProgressEntities.stream()
                 .map(projection -> new SourceProgressUpload(
-                        new Source(projection.getId(), projection.getTitle(), projection.getContent(), projection.getAuthorId()),
+                        new Source(projection.getId(), projection.getTitle(), null, projection.getAuthorId(), projection.getCreatedAt()),
                         projection.getTotalChunks(),
                         projection.getPendingChunks(),
                         projection.getProcessingChunks(),

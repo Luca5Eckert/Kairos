@@ -1,6 +1,7 @@
 package com.kairos.module.context_engine.infrastructure.relational.repository.history;
 
 import com.kairos.module.context_engine.infrastructure.relational.entity.AnswerEntity;
+import com.kairos.module.context_engine.infrastructure.relational.projection.LatestAnswerProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Collection;
 
 public interface JpaAnswerRepository extends JpaRepository<AnswerEntity, UUID> {
     @Query("select a from AnswerEntity a, QuestionEntity q where a.questionId = q.id and a.id = :answerId and q.userId = :userId")
@@ -27,4 +29,15 @@ public interface JpaAnswerRepository extends JpaRepository<AnswerEntity, UUID> {
             where a.questionId = q.id and a.questionId = :questionId and q.userId = :userId
             """)
     Page<AnswerEntity> findPageByQuestionIdAndUserId(UUID questionId, UUID userId, Pageable pageable);
+
+    /** Tells, for each question, whether its latest answer has any passage. */
+    @Query(value = """
+            select distinct on (a.question_id)
+                   a.question_id as questionId,
+                   jsonb_array_length(a.snapshot -> 'rankedPassages') > 0 as answered
+            from answers a
+            where a.question_id in (:questionIds)
+            order by a.question_id, a.created_at desc, a.id desc
+            """, nativeQuery = true)
+    List<LatestAnswerProjection> findLatestByQuestionIds(Collection<UUID> questionIds);
 }

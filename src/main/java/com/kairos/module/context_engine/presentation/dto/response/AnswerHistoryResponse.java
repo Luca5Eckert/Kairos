@@ -24,13 +24,15 @@ public record AnswerHistoryResponse(
             RetrievalParametersResponse parameters,
             List<GraphSeedResponse> seeds,
             List<RankedPassageResponse> rankedPassages,
-            List<ActivatedTripleResponse> activatedTriples
+            List<ActivatedTripleResponse> activatedTriples,
+            List<PathStepResponse> path
     ) {
         static AnswerSnapshotResponse of(AnswerSnapshot snapshot) {
             return new AnswerSnapshotResponse(snapshot.retrievalVersion(), RetrievalParametersResponse.of(snapshot.parameters()),
                     snapshot.seeds().stream().map(GraphSeedResponse::of).toList(),
                     snapshot.rankedPassages().stream().map(RankedPassageResponse::of).toList(),
-                    snapshot.activatedTriples().stream().map(ActivatedTripleResponse::of).toList());
+                    snapshot.activatedTriples().stream().map(ActivatedTripleResponse::of).toList(),
+                    snapshot.path().stream().map(PathStepResponse::of).toList());
         }
     }
 
@@ -63,11 +65,14 @@ public record AnswerHistoryResponse(
             double finalScore,
             Double denseScore,
             double graphScore,
-            String retrievalSource
+            String retrievalSource,
+            String sourceTitle,
+            Integer chunkIndex
     ) {
         static RankedPassageResponse of(AnswerSnapshot.RankedPassageSnapshot passage) {
             return new RankedPassageResponse(passage.chunkId(), passage.sourceId(), passage.content(), passage.rank(),
-                    passage.finalScore(), passage.denseScore(), passage.graphScore(), passage.retrievalSource());
+                    passage.finalScore(), passage.denseScore(), passage.graphScore(), passage.retrievalSource(),
+                    passage.sourceTitle(), passage.chunkIndex());
         }
     }
 

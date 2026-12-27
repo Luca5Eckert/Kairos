@@ -3,6 +3,7 @@ package com.kairos.module.context_engine.presentation.dto.response;
 import com.kairos.module.context_engine.domain.model.progress.SourceProgressUpload;
 
 import java.util.List;
+import java.time.Instant;
 
 public record ProgressUploadResponse(
         List<SourceProgressUploadResponse> sourceProgressUploads
@@ -23,7 +24,8 @@ public record ProgressUploadResponse(
             int pendingChunks,
             int processingChunks,
             int completedChunks,
-            int failedChunks
+            int failedChunks,
+            Instant createdAt
     ) {
 
         public static SourceProgressUploadResponse of(SourceProgressUpload upload) {
@@ -35,7 +37,8 @@ public record ProgressUploadResponse(
                     upload.pendingChunks(),
                     upload.processingChunks(),
                     upload.completedChunks(),
-                    upload.failedChunks()
+                    upload.failedChunks(),
+                    upload.source().getCreatedAt()
             );
         }
 

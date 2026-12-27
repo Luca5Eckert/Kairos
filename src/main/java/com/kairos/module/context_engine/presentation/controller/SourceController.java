@@ -11,10 +11,12 @@ import com.kairos.module.context_engine.presentation.dto.request.UploadSourceReq
 import com.kairos.module.context_engine.presentation.dto.response.ContextResponse;
 import com.kairos.module.context_engine.presentation.dto.response.ProgressUploadResponse;
 import com.kairos.module.context_engine.presentation.mapper.SourceMapper;
+import com.kairos.module.context_engine.presentation.dto.response.UploadSourceResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.net.URI;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/sources")
@@ -38,18 +40,18 @@ public class SourceController {
     }
 
     @PostMapping
-    public ResponseEntity<Void> uploadSource(
+    public ResponseEntity<UploadSourceResponse> uploadSource(
             @RequestBody @Valid UploadSourceRequest request
     ) {
         var command = UploadSourceCommand.of(
                 request.title(),
                 request.content()
         );
-        uploadSourceUseCase.execute(command);
+        UUID sourceId = uploadSourceUseCase.execute(command);
 
         return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .build();
+                .created(URI.create("/sources/" + sourceId))
+                .body(new UploadSourceResponse(sourceId));
     }
 
     @PostMapping("/search")
@@ -70,7 +72,7 @@ public class SourceController {
     }
 
     @PostMapping("/{sourceId}/retry")
-    public ResponseEntity<Void> retrySourceContext(@PathVariable java.util.UUID sourceId) {
+    public ResponseEntity<Void> retrySourceContext(@PathVariable UUID sourceId) {
         retrySourceContextUseCase.execute(sourceId);
         return ResponseEntity.accepted().build();
     }

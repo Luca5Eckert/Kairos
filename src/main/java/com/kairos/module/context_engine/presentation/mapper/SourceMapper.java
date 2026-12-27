@@ -12,10 +12,7 @@ import java.util.List;
 public class SourceMapper {
 
     public ContextResponse toContextResponse(SearchResult searchResult) {
-        return ContextResponse.of(
-                searchResult.knowledgeTriples(),
-                searchResult.chunks()
-        );
+        return ContextResponse.of(searchResult);
     }
 
     public ProgressUploadResponse toProgressUploadResponse(List<SourceProgressUpload> sourceProgressUploads) {

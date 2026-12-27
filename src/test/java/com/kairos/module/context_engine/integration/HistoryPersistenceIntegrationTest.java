@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -70,7 +72,7 @@ class HistoryPersistenceIntegrationTest {
         historyRepository.saveQuestion(foreign);
 
         AnswerSnapshot snapshot = new AnswerSnapshot("hipporag-2",
-                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of());
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85), List.of(), List.of(), List.of(), List.of());
         Answer olderAnswer = new Answer(UUID.randomUUID(), second.id(), 1, snapshot, older);
         Answer newerAnswer = new Answer(UUID.randomUUID(), second.id(), 1, snapshot, newer);
         historyRepository.saveAnswer(olderAnswer);
@@ -78,7 +80,7 @@ class HistoryPersistenceIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
         assertThat(historyRepository.findQuestionsByUserId(userId, new HistoryPageRequest(0, 20)).content())
                 .extracting(question -> question.id())
                 .containsExactly(second.id(), first.id());
@@ -90,6 +92,56 @@ class HistoryPersistenceIntegrationTest {
                 });
         assertThat(historyRepository.findAnswersByQuestionIdAndUserId(second.id(), otherUserId,
                 new HistoryPageRequest(0, 20)).content()).isEmpty();
+    }
+
+    @Test
+    void reusesTheQuestionOfTheSameUserAndTellsWhenTheLatestAnswerIsEmpty() {
+        UUID userId = UUID.randomUUID();
+        Question stored = historyRepository.saveQuestion(Question.create(userId, "How does Kafka work?"));
+        Question repeated = historyRepository.saveQuestion(Question.create(userId, " how does  kafka WORK "));
+        Question foreign = historyRepository.saveQuestion(Question.create(UUID.randomUUID(), "How does Kafka work?"));
+        AnswerSnapshot empty = new AnswerSnapshot("hipporag-2",
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
+                List.of(), List.of(), List.of(), List.of());
+
+        assertThat(repeated.id()).isEqualTo(stored.id());
+        assertThat(foreign.id()).isNotEqualTo(stored.id());
+        assertThat(historyRepository.findQuestionHistoryByIdAndUserId(stored.id(), userId).orElseThrow().hasAnswer())
+                .isNull();
+
+        historyRepository.saveAnswer(Answer.create(stored.id(), empty));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(historyRepository.findQuestionHistoryByIdAndUserId(stored.id(), userId).orElseThrow().hasAnswer())
+                .isFalse();
+    }
+
+    @Test
+    void mergesRepeatedQuestionsWithoutLosingAnswers() {
+        String schema = "merge_test";
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl() + "&currentSchema=" + schema + ",public",
+                POSTGRES.getUsername(), POSTGRES.getPassword()));
+        var configuration = Flyway.configure()
+                .dataSource(jdbc.getDataSource())
+                .schemas(schema);
+        configuration.target("6").load().migrate();
+        UUID userId = UUID.randomUUID();
+        UUID oldest = UUID.randomUUID();
+        UUID repeated = UUID.randomUUID();
+        for (UUID questionId : List.of(oldest, repeated)) {
+            jdbc.update("INSERT INTO questions (id, user_id, text, created_at) VALUES (?, ?, ?, now() + ? * interval '1 day')",
+                    questionId, userId, questionId.equals(oldest) ? "What is RAG?" : "what is rag", questionId.equals(oldest) ? 0 : 1);
+            jdbc.update("INSERT INTO answers (id, question_id, schema_version, snapshot, created_at) VALUES (?, ?, 1, '{}', now())",
+                    UUID.randomUUID(), questionId);
+        }
+
+        configuration.target("latest").load().migrate();
+
+        assertThat(jdbc.queryForList("SELECT id FROM questions", UUID.class)).containsExactly(oldest);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM answers WHERE question_id = ?", Integer.class, oldest))
+                .isEqualTo(2);
     }
 
     @SpringBootConfiguration
