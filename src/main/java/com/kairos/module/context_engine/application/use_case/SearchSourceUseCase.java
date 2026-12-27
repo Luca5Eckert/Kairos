@@ -63,14 +63,18 @@ public class SearchSourceUseCase {
                                 retrievalProperties.recognitionSeedLimit())).orElse(List.of()));
 
         List<GraphSeed> seeds = instanceSeedsFromCandidates(passageCandidates, conceptSeeds);
-        SearchResult result = retrieve(userId, seeds);
+        SearchResult result = retrieve(userId, seeds, conceptSeeds);
 
         Answer answer = saveAnswer(question, seeds, passageCandidates, result);
 
         return result.savedAs(question.id(), answer.id());
     }
 
-    private SearchResult retrieve(UUID userId, List<GraphSeed> seeds) {
+    /**
+     * @param conceptSeeds concepts recognized in the question, including the ones too weak to rank passages,
+     *                     because they can still be an end of the path
+     */
+    private SearchResult retrieve(UUID userId, List<GraphSeed> seeds, List<GraphSeed> conceptSeeds) {
         if (seeds.isEmpty()) {
             return SearchResult.empty();
         }
@@ -83,7 +87,7 @@ public class SearchSourceUseCase {
                 : semanticSearch.hydrateAndRankChunks(graphResult.scoredPassages(), userId);
 
         List<KnowledgeTriple> triples = filterActivatedTriples(graphResult.activatedTriples(), chunks);
-        return SearchResult.from(triples, chunks, ConceptPathFinder.find(seeds, triples));
+        return SearchResult.from(triples, chunks, ConceptPathFinder.find(conceptSeeds, triples));
     }
 
     private Answer saveAnswer(Question question, List<GraphSeed> seeds, List<PassageCandidate> candidates, SearchResult result) {

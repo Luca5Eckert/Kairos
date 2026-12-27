@@ -27,6 +27,7 @@ import com.kairos.share.security.context.RequestContext;
 import com.kairos.share.security.context.RequestContextProvider;
 import com.kairos.module.context_engine.domain.model.history.Question;
 import com.kairos.module.context_engine.domain.model.history.Answer;
+import com.kairos.module.context_engine.domain.model.history.AnswerSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -106,7 +107,7 @@ class SearchSourceUseCaseTest {
         KnowledgeTriple triple = KnowledgeTriple.create(
                 "spring", "USES", "postgres", Passage.fromChunkId(chunkId), 0.8);
         List<ScoredPassage> passages = List.of(new ScoredPassage(chunkId, 0.9));
-        List<GraphSeed> seeds = List.of(GraphSeed.concept("spring", 0.9), GraphSeed.concept("postgres", 0.9));
+        List<GraphSeed> seeds = List.of(GraphSeed.concept("spring", 0.9), GraphSeed.concept("postgres", 0.5));
         TripleCandidate candidate = new TripleCandidate("key", "spring", "USES", "postgres", chunkId, 0.9);
         when(historyRepository.saveQuestion(any())).thenReturn(stored);
         when(embeddingPort.embed("spring?")).thenReturn(QUERY_VECTOR);
@@ -126,6 +127,9 @@ class SearchSourceUseCaseTest {
         assertThat(result.answerId()).isEqualTo(answer.getValue().id());
         assertThat(answer.getValue().questionId()).isEqualTo(stored.id());
         assertThat(result.path()).hasSize(1);
+        assertThat(answer.getValue().snapshot().seeds())
+                .extracting(AnswerSnapshot.GraphSeedSnapshot::concept)
+                .containsExactly("spring");
         assertThat(answer.getValue().snapshot().path()).hasSize(1);
     }
 
