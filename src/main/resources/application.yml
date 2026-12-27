@@ -82,6 +82,20 @@ kairos:
     recognition-seed-limit: ${KAIROS_RECOGNITION_SEED_LIMIT:10}
     seed-min-score: ${KAIROS_SEED_MIN_SCORE:0.45}
     seed-relative-threshold: ${KAIROS_SEED_RELATIVE_THRESHOLD:0.85}
+  rate-limit:
+    enabled: ${KAIROS_RATE_LIMIT_ENABLED:true}
+    auth:
+      capacity: ${KAIROS_RATE_LIMIT_AUTH_CAPACITY:10}
+      period: ${KAIROS_RATE_LIMIT_AUTH_PERIOD:1m}
+    upload:
+      capacity: ${KAIROS_RATE_LIMIT_UPLOAD_CAPACITY:60}
+      period: ${KAIROS_RATE_LIMIT_UPLOAD_PERIOD:1h}
+    search:
+      capacity: ${KAIROS_RATE_LIMIT_SEARCH_CAPACITY:20}
+      period: ${KAIROS_RATE_LIMIT_SEARCH_PERIOD:1m}
+    read:
+      capacity: ${KAIROS_RATE_LIMIT_READ_CAPACITY:300}
+      period: ${KAIROS_RATE_LIMIT_READ_PERIOD:1m}
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}

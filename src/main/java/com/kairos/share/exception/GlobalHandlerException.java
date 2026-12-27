@@ -3,6 +3,7 @@ package com.kairos.share.exception;
 import com.kairos.module.auth.infrastructure.email.EmailConfirmationDeliveryException;
 import com.kairos.module.context_engine.domain.exception.EmbeddingException;
 import com.kairos.module.context_engine.domain.exception.SourceRetryConflictException;
+import com.kairos.share.ratelimit.RateLimitExceededException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.http.HttpHeaders;
 
 @Slf4j
 @ControllerAdvice
@@ -185,6 +187,20 @@ public class GlobalHandlerException {
         );
 
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(response);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handle(RateLimitExceededException e, HttpServletRequest request) {
+        var response = ErrorResponse.toInstance(
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                "Rate limit exceeded",
+                e.getMessage(),
+                request.getRequestURI()
+        );
+
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+                .body(response);
     }
 
     @ExceptionHandler(Exception.class)
