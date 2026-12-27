@@ -79,12 +79,11 @@ public record ConceptGraph(List<Node> nodes, List<Edge> edges, int totalConcepts
             });
             return distances;
         }
-        if (!neighbors.containsKey(filter.concept())) {
-            return distances;
-        }
-
-        distances.put(filter.concept(), 0);
-        Deque<String> queue = new ArrayDeque<>(List.of(filter.concept()));
+        Deque<String> queue = new ArrayDeque<>();
+        neighbors.keySet().stream().filter(filter.concept()::equalsIgnoreCase).findFirst().ifPresent(center -> {
+            distances.put(center, 0);
+            queue.add(center);
+        });
         while (!queue.isEmpty()) {
             String concept = queue.remove();
             int next = distances.get(concept) + 1;

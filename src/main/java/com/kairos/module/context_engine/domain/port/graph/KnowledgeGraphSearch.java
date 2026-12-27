@@ -5,6 +5,7 @@ import com.kairos.module.context_engine.domain.model.retrieval.graph.GraphSearch
 
 public interface KnowledgeGraphSearch {
 
+    /** @throws KnowledgeGraphUnavailableException when the graph cannot be used */
     GraphSearchResult expandKnowledge(GraphSearchRequest graphSearchRequest);
 
 }

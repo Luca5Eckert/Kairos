@@ -44,4 +44,6 @@ public interface SourceRepository {
      * @return A list of source progress for the specified author.
      */
     List<SourceProgressUpload> findAllSourcesProgressByAuthorId(UUID authorId);
+
+    long countByAuthorId(UUID authorId);
 }

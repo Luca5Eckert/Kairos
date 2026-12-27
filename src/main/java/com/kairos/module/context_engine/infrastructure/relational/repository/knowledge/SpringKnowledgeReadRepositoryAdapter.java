@@ -10,6 +10,7 @@ import com.kairos.module.context_engine.domain.model.suggestion.Suggestions.Ques
 import com.kairos.module.context_engine.domain.model.suggestion.Suggestions.SourceSuggestion;
 import com.kairos.module.context_engine.domain.port.repository.KnowledgeReadRepository;
 import com.kairos.module.context_engine.infrastructure.relational.projection.RelatedSourceProjection;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkMention;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -45,6 +46,15 @@ public class SpringKnowledgeReadRepositoryAdapter implements KnowledgeReadReposi
     public List<ChunkRelation> findRelationsBySourceId(UUID userId, UUID sourceId) {
         return repository.findRelationsBySourceId(userId, sourceId).stream()
                 .map(link -> new ChunkRelation(link.getChunkId(), link.getSubject(), link.getPredicate(), link.getObject()))
+                .distinct()
+                .toList();
+    }
+
+    @Override
+    public List<ChunkMention> findMentionsBySourceId(UUID userId, UUID sourceId) {
+        return repository.findMentionsBySourceId(userId, sourceId).stream()
+                .map(mention -> new ChunkMention(mention.getChunkId(), mention.getConcept(),
+                        mention.getStartOffset(), mention.getEndOffset()))
                 .toList();
     }
 

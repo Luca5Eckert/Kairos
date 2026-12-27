@@ -5,6 +5,7 @@ import com.kairos.module.context_engine.domain.model.content.reading.RelatedSour
 import com.kairos.module.context_engine.domain.model.knowledge.graph.ConceptCitation;
 import com.kairos.module.context_engine.domain.model.knowledge.graph.ConceptLink;
 import com.kairos.module.context_engine.domain.model.suggestion.Suggestions;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkMention;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,8 @@ public interface KnowledgeReadRepository {
     List<ConceptCitation> findConceptCitations(UUID userId, String concept);
 
     List<ChunkRelation> findRelationsBySourceId(UUID userId, UUID sourceId);
+
+    List<ChunkMention> findMentionsBySourceId(UUID userId, UUID sourceId);
 
     /** Finds other sources that cite the same concepts, starting with the ones that share more of them. */
     List<RelatedSource> findRelatedSources(UUID userId, UUID sourceId, int limit);

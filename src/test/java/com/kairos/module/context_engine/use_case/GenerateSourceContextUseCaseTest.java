@@ -12,6 +12,8 @@ import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphStore;
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
 import com.kairos.module.context_engine.domain.port.repository.TripleRepository;
+import com.kairos.module.context_engine.domain.model.content.mention.ConceptMention;
+import com.kairos.module.context_engine.domain.port.repository.ConceptMentionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +44,7 @@ class GenerateSourceContextUseCaseTest {
     @Mock ChunkRepository chunkRepository;
     @Mock SourceRepository sourceRepository;
     @Mock TripleRepository tripleRepository;
+    @Mock ConceptMentionRepository conceptMentionRepository;
     @InjectMocks GenerateSourceContextUseCase useCase;
 
     private UUID sourceId;
@@ -113,6 +116,21 @@ class GenerateSourceContextUseCaseTest {
         verify(embeddingProvider, never()).embed(contains(claimed.getId().toString()));
         verify(embeddingProvider, never()).embed("pending");
         verify(embeddingProvider, never()).embed("other");
+    }
+
+    @Test
+    void execute_storesThePositionOfEachConcept() {
+        Chunk chunk = chunk("O outbox garante a entrega", 0);
+        when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
+        when(chunkRepository.findAllNotProcessedBySourceId(sourceId)).thenReturn(List.of(chunk));
+        when(embeddingProvider.embed(any())).thenReturn(new float[]{0.1f});
+        when(tripleExtractor.extract(chunk.getContent())).thenReturn(List.of(
+                new Triple("outbox", "garante", "entrega", 0.9, "outbox", "entrega")));
+
+        useCase.execute(GenerateSourceContextCommand.of(sourceId));
+
+        verify(conceptMentionRepository).replaceAll(chunk.getId(), List.of(
+                new ConceptMention("outbox", 2, 8), new ConceptMention("entrega", 19, 26)));
     }
 
     @Test

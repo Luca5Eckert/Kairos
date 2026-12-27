@@ -75,7 +75,7 @@ class CompareHistoryAnswersUseCaseTest {
                 .toList();
         AnswerSnapshot snapshot = new AnswerSnapshot("hipporag-2",
                 new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
-                List.of(), passages, List.of(), List.of());
+                List.of(), passages, List.of(), List.of(), "GRAPH");
         Answer answer = new Answer(UUID.randomUUID(), questionId, 2, snapshot, Instant.ofEpochSecond(createdAt));
         when(historyRepository.findAnswerByIdAndUserId(answer.id(), userId)).thenReturn(Optional.of(answer));
         return answer;

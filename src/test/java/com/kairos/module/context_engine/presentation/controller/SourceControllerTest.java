@@ -18,6 +18,8 @@ import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStat
 import com.kairos.module.context_engine.domain.model.content.reading.ChunkRelation;
 import com.kairos.module.context_engine.domain.model.content.reading.RelatedSource;
 import com.kairos.module.context_engine.domain.model.content.reading.SourceDetails;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
+import com.kairos.module.context_engine.domain.model.content.reading.ChunkMention;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -165,7 +167,8 @@ class SourceControllerTest {
     @Test
     void searchSourceContext_usesPostSearchEndpoint() throws Exception {
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of(),
+                RetrievalMode.GRAPH_UNAVAILABLE);
 
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("How does graph retrieval work?")
@@ -183,7 +186,8 @@ class SourceControllerTest {
                 .andExpect(jsonPath("$.knowledgeGraph.length()").value(0))
                 .andExpect(jsonPath("$.chunkContexts.length()").value(0))
                 .andExpect(jsonPath("$.questionId").value(response.questionId().toString()))
-                .andExpect(jsonPath("$.answerId").value(response.answerId().toString()));
+                .andExpect(jsonPath("$.answerId").value(response.answerId().toString()))
+                .andExpect(jsonPath("$.retrievalMode").value("GRAPH_UNAVAILABLE"));
 
         verify(mapper).toContextResponse(result);
     }
@@ -257,6 +261,7 @@ class SourceControllerTest {
                 source,
                 List.of(second, first),
                 List.of(new ChunkRelation(first.getId(), "rag", "USES", "graph")),
+                List.of(new ChunkMention(first.getId(), "rag", 0, 5)),
                 List.of(new RelatedSource(UUID.randomUUID(), "Graphs", List.of("graph")))
         ));
 
@@ -267,7 +272,10 @@ class SourceControllerTest {
                 .andExpect(jsonPath("$.chunks[0].content").value("First."))
                 .andExpect(jsonPath("$.chunks[0].status").value("COMPLETED"))
                 .andExpect(jsonPath("$.chunks[0].triples[0].object").value("graph"))
+                .andExpect(jsonPath("$.chunks[0].mentions[0].concept").value("rag"))
+                .andExpect(jsonPath("$.chunks[0].mentions[0].endOffset").value(5))
                 .andExpect(jsonPath("$.chunks[1].triples.length()").value(0))
+                .andExpect(jsonPath("$.chunks[1].mentions.length()").value(0))
                 .andExpect(jsonPath("$.relatedSources[0].sharedConcepts[0]").value("graph"));
     }
 
@@ -304,7 +312,8 @@ class SourceControllerTest {
     void searchSourceContext_passesExistingQuestionId() throws Exception {
         UUID questionId = UUID.randomUUID();
         SearchResult result = SearchResult.empty();
-        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of());
+        ContextResponse response = new ContextResponse(List.of(), List.of(), UUID.randomUUID(), UUID.randomUUID(), List.of(),
+                RetrievalMode.GRAPH_UNAVAILABLE);
         when(searchSourceUseCase.execute(argThat(query ->
                 query.searchTerm().equals("Repeat this question") && questionId.equals(query.questionId())
         ))).thenReturn(result);

@@ -13,6 +13,8 @@ import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphStore;
 import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
 import com.kairos.module.context_engine.domain.port.repository.TripleRepository;
+import com.kairos.module.context_engine.domain.model.content.mention.ConceptMentionFinder;
+import com.kairos.module.context_engine.domain.port.repository.ConceptMentionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,7 @@ public class GenerateSourceContextUseCase {
     private final ChunkRepository chunkRepository;
     private final SourceRepository sourceRepository;
     private final TripleRepository tripleRepository;
+    private final ConceptMentionRepository conceptMentionRepository;
 
     /**
      * Generates context for a given source by chunking the content, extracting triples, and storing them in the knowledge graph.
@@ -106,6 +109,7 @@ public class GenerateSourceContextUseCase {
                 .toList();
 
         tripleRepository.saveAll(extractedTriples);
+        conceptMentionRepository.replaceAll(chunk.getId(), ConceptMentionFinder.find(chunk.getContent(), triples));
         knowledgeGraphStore.saveAllForChunk(chunk.getId(), userId, knowledgeTriples);
     }
 

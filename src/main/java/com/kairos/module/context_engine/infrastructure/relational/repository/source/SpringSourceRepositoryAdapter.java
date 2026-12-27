@@ -33,6 +33,11 @@ public class SpringSourceRepositoryAdapter implements SourceRepository {
     }
 
     @Override
+    public long countByAuthorId(UUID authorId) {
+        return jpaSourceRepository.countByAuthorId(authorId);
+    }
+
+    @Override
     public Optional<Source> findByIdAndAuthorId(UUID id, UUID authorId) {
         return jpaSourceRepository.findFirstByIdAndAuthorId(id, authorId)
                 .map(SourceEntity::toDomain);

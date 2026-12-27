@@ -6,6 +6,8 @@ info:
     HTTP contract for Kairos. Upload and retry start asynchronous processing; poll
     /sources/progress. All protected routes require a JWT issued by /auth/login
     or /auth/confirm-email. Every route has a rate limit and may return 429.
+    or /auth/confirm-email. Every route rejects a body above 1 MB with 413. The
+    limits described here are the defaults and can be configured.
 security:
   - bearerAuth: []
 paths:
@@ -80,6 +82,8 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/LimitExceeded' }
   /sources/search:
     post:
       summary: Retrieve graph and passage context
@@ -241,6 +245,8 @@ components:
       description: Rate limit exceeded
       headers: { Retry-After: { description: Seconds until the next request is accepted, schema: { type: integer } } }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooLarge: { description: Request body or source content above the limit, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    LimitExceeded: { description: Too many chunks in the source or too many sources of the user, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Unavailable: { description: Email delivery unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     LoginRequest:
@@ -265,11 +271,11 @@ components:
     UploadSourceRequest:
       type: object
       required: [title, content]
-      properties: { title: { type: string, minLength: 1 }, content: { type: string, minLength: 1 } }
+      properties: { title: { type: string, minLength: 1, maxLength: 200 }, content: { type: string, minLength: 1, maxLength: 200000 } }
     SearchSourceRequest:
       type: object
       required: [termQuery]
-      properties: { termQuery: { type: string, minLength: 1 }, questionId: { type: [string, 'null'], format: uuid, description: Adds the answer to this question; termQuery must have the same text } }
+      properties: { termQuery: { type: string, minLength: 1, maxLength: 1000 }, questionId: { type: [string, 'null'], format: uuid, description: Adds the answer to this question; termQuery must have the same text } }
     Session:
       type: object
       required: [accessToken, roles]
@@ -326,6 +332,7 @@ components:
         chunkContexts: { type: array, items: { $ref: '#/components/schemas/Chunk' } }
         questionId: { type: string, format: uuid }
         answerId: { type: string, format: uuid }
+        retrievalMode: { type: string, enum: [GRAPH, GRAPH_EMPTY, GRAPH_UNAVAILABLE, NO_CANDIDATES], description: GRAPH_EMPTY and GRAPH_UNAVAILABLE return chunks ranked only by similarity }
         path: { type: array, description: Path between the concepts of the question; empty when there is none, items: { $ref: '#/components/schemas/PathStep' } }
     UploadedSource:
       type: object
@@ -340,6 +347,10 @@ components:
         endOffset: { type: [integer, 'null'] }
         status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
         triples: { type: array, items: { $ref: '#/components/schemas/Triple' } }
+        mentions: { type: array, description: Every place where a concept appears; may overlap and is empty in sources processed before this field existed, items: { $ref: '#/components/schemas/Mention' } }
+    Mention:
+      type: object
+      properties: { concept: { type: string }, startOffset: { type: integer, description: Position in the chunk content, in UTF-16 units }, endOffset: { type: integer } }
     RelatedSource:
       type: object
       properties: { sourceId: { type: string, format: uuid }, title: { type: string }, sharedConcepts: { type: array, items: { type: string } } }
@@ -484,6 +495,7 @@ components:
         rankedPassages: { type: array, items: { $ref: '#/components/schemas/RankedPassage' } }
         activatedTriples: { type: array, items: { $ref: '#/components/schemas/ActivatedTriple' } }
         path: { type: array, items: { $ref: '#/components/schemas/PathStep' } }
+        retrievalMode: { type: [string, 'null'], description: Null in answers of schema version 1 or 2 }
     Answer:
       type: object
       properties:

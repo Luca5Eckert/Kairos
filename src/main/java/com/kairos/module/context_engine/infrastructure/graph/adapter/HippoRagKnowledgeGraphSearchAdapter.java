@@ -13,11 +13,13 @@ import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeG
 import com.kairos.module.context_engine.infrastructure.graph.executor.KnowledgeGraphGdsExecutor.WeightedPassageSeed;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.GraphExpansionResult;
 import com.kairos.module.context_engine.infrastructure.graph.repository.projection.PassageScoringResult;
+import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphUnavailableException;
 import lombok.extern.slf4j.Slf4j;
 import org.neo4j.driver.exceptions.ClientException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.neo4j.driver.exceptions.Neo4jException;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -27,6 +29,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 
 @Slf4j
 @Component
@@ -39,19 +43,24 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
     private final double dampingFactor;
     private final double scoreThreshold;
     private final Duration orphanMinAge;
+    private final Counter unavailable;
 
     public HippoRagKnowledgeGraphSearchAdapter(
             KnowledgeGraphGdsExecutor executor,
             @Value("${hipporag.ppr.max-iterations:20}")    int    maxIterations,
             @Value("${hipporag.ppr.damping-factor:0.85}")  double dampingFactor,
             @Value("${hipporag.ppr.score-threshold:0.001}") double scoreThreshold,
-            @Value("${kairos.graph.orphan-min-age-ms:600000}") long orphanMinAgeMs
+            @Value("${kairos.graph.orphan-min-age-ms:600000}") long orphanMinAgeMs,
+            MeterRegistry meterRegistry
     ) {
         this.executor       = executor;
         this.maxIterations  = maxIterations;
         this.dampingFactor  = dampingFactor;
         this.scoreThreshold = scoreThreshold;
         this.orphanMinAge   = Duration.ofMillis(orphanMinAgeMs);
+        this.unavailable    = Counter.builder("kairos.retrieval.graph.unavailable")
+                .description("Searches answered only by the vector search because the graph was unavailable")
+                .register(meterRegistry);
     }
 
 
@@ -90,12 +99,11 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
                     toActivatedTriples(tripleRows, scoredPassages)
             );
 
-        } catch (ClientException e) {
-            if (isMissingGdsProcedure(e)) {
-                log.warn("Neo4j Graph Data Science procedures are unavailable. Returning empty graph expansion.");
-                return GraphSearchResult.empty();
-            }
-            throw e;
+        } catch (Neo4jException e) {
+            unavailable.increment();
+            log.warn("Knowledge graph unavailable. mode=GRAPH_UNAVAILABLE userId={} code={} missingGds={}",
+                    request.userId(), e.code(), isMissingGdsProcedure(e), e);
+            throw new KnowledgeGraphUnavailableException("Knowledge graph is unavailable", e);
         } finally {
             if (projected) {
                 dropSafely(graphName);
@@ -194,7 +202,7 @@ public class HippoRagKnowledgeGraphSearchAdapter implements KnowledgeGraphSearch
         }
     }
 
-    private boolean isMissingGdsProcedure(ClientException e) {
+    private boolean isMissingGdsProcedure(Neo4jException e) {
         String message = e.getMessage();
         return message != null
                 && message.contains("There is no procedure with the name `gds.");

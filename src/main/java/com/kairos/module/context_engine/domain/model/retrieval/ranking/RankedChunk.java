@@ -23,4 +23,8 @@ public record RankedChunk(
             throw new IllegalArgumentException("Ranked chunk source cannot be null");
         }
     }
+
+    public RankedChunk withSource(RetrievalSource source) {
+        return new RankedChunk(chunk, rank, score, source);
+    }
 }

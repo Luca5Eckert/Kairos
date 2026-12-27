@@ -9,6 +9,7 @@ import com.kairos.module.context_engine.domain.model.retrieval.seed.GraphSeed;
 import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalSource;
 import com.kairos.module.context_engine.domain.model.retrieval.path.PathStep;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kairos.module.context_engine.domain.model.retrieval.source.RetrievalMode;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -30,6 +31,7 @@ class AnswerSnapshotTest {
 
         AnswerSnapshot snapshot = AnswerSnapshot.from(
                 new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
+                RetrievalMode.GRAPH,
                 List.of(GraphSeed.passage(chunkId, 0.91), GraphSeed.concept("Spring", 0.8)),
                 List.of(rankedChunk), Map.of(chunkId, 0.91), List.of(triple),
                 List.of(new PathStep("Spring", "USES", "Postgres", false, chunkId)));
@@ -68,6 +70,7 @@ class AnswerSnapshotTest {
                 """, AnswerSnapshot.class);
 
         assertThat(snapshot.path()).isEmpty();
+        assertThat(snapshot.retrievalMode()).isNull();
         assertThat(snapshot.rankedPassages().getFirst().content()).isEqualTo("Old passage");
         assertThat(snapshot.rankedPassages().getFirst().sourceTitle()).isNull();
         assertThat(snapshot.rankedPassages().getFirst().chunkIndex()).isNull();

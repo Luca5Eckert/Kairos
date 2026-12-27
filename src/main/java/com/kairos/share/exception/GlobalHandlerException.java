@@ -4,6 +4,7 @@ import com.kairos.module.auth.infrastructure.email.EmailConfirmationDeliveryExce
 import com.kairos.module.context_engine.domain.exception.EmbeddingException;
 import com.kairos.module.context_engine.domain.exception.SourceRetryConflictException;
 import com.kairos.share.ratelimit.RateLimitExceededException;
+import com.kairos.share.limits.LimitExceededException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -18,10 +19,36 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.http.HttpHeaders;
+import io.micrometer.core.instrument.Metrics;
 
 @Slf4j
 @ControllerAdvice
 public class GlobalHandlerException {
+
+    private static final String REJECTED_REQUESTS = "kairos.requests.rejected";
+
+    @ExceptionHandler(LimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handle(LimitExceededException e, HttpServletRequest request) {
+        HttpStatus status = switch (e.limit()) {
+            case BODY, CONTENT -> HttpStatus.CONTENT_TOO_LARGE;
+            case TITLE, QUESTION -> HttpStatus.BAD_REQUEST;
+            case CHUNKS, SOURCES -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+        countRejection(e.limit().reason());
+        log.warn("[{}] {} {} | Limit exceeded: {}", status.value(), request.getMethod(), request.getRequestURI(), e.limit());
+
+        var response = ErrorResponse.toInstance(
+                status.value(),
+                "Limit exceeded",
+                e.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(status).body(response);
+    }
+
+    private static void countRejection(String reason) {
+        Metrics.counter(REJECTED_REQUESTS, "reason", reason).increment();
+    }
 
     @ExceptionHandler(SourceRetryConflictException.class)
     public ResponseEntity<ErrorResponse> handle(SourceRetryConflictException e, HttpServletRequest request) {
@@ -82,6 +109,7 @@ public class GlobalHandlerException {
         log.warn("[400 BAD_REQUEST] {} {} | Validation failed on fields: {}",
                 request.getMethod(), request.getRequestURI(),
                 fieldErrors.stream().map(InvalidFieldError::field).toList());
+        countRejection("validation");
 
         var response = ErrorResponse.toInstance(
                 HttpStatus.BAD_REQUEST.value(),
@@ -96,14 +124,18 @@ public class GlobalHandlerException {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handle(HttpMessageNotReadableException e, HttpServletRequest request) {
+        if (e.getMostSpecificCause() instanceof LimitExceededException limitExceeded) {
+            return handle(limitExceeded, request);
+        }
+        countRejection("malformed");
         log.warn("[400 BAD_REQUEST] {} {} | Malformed JSON: {}",
                 request.getMethod(), request.getRequestURI(),
-                e.getMostSpecificCause().getMessage());
+                e.getMostSpecificCause().getClass().getSimpleName());
 
         var response = ErrorResponse.toInstance(
                 HttpStatus.BAD_REQUEST.value(),
                 "Malformed JSON request",
-                e.getMostSpecificCause().getMessage(),
+                "The request body is missing or is not a valid JSON",
                 request.getRequestURI()
         );
 

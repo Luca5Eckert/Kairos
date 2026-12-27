@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Adapter that implements the {@link TripleExtractor} interface using the Gemini API.
@@ -49,20 +50,28 @@ public class GeminiTripleExtractorAdapter implements TripleExtractor {
         - If no meaningful triples can be extracted, return an empty triples list.
 
         Normalization rules:
-        - All subjects, predicates, and objects must be in English.
-        - Subjects and objects must be lowercase, normalized noun phrases.
-        - Predicates must be uppercase verb phrases.
+        - Write subjects, predicates, and objects in the language of the text. Never translate them.
+        - Subjects and objects must be normalized noun phrases, in lowercase.
+        - Keep proper nouns, acronyms, and technical terms as they appear in the text, such as "Kafka" or "outbox".
+        - Keep the accents.
+        - Predicates must be readable verb phrases, in lowercase.
         - Remove unnecessary determiners and possessives.
         - Resolve pronouns and coreferences whenever possible.
         - Keep phrases concise, precise, and semantically complete.
 
         Predicate rules:
         - Prefer specific predicates over generic ones.
-        - Good examples: "USES", "EXTENDS", "COMPUTES", "CAUSES", "DEPENDS_ON", "IMPLEMENTS".
-        - Bad examples: "IS_RELATED_TO", "ASSOCIATED_WITH", unless no better grounded predicate exists.
+        - Good examples in English: "uses", "extends", "causes", "depends on".
+        - Good examples in Portuguese: "usa", "garante", "causa", "depende de".
+        - Bad examples: "is related to", "está associado a", unless no better grounded predicate exists.
+
+        Mention rules:
+        - subjectMention and objectMention are copied from the text, character by character.
+        - Choose the words of the text that name the concept, never a pronoun.
+        - If the text does not name the concept, return an empty mention.
 
         Output rules:
-        - Each triple must include subject, predicate, object, and weight.
+        - Each triple must include subject, predicate, object, weight, subjectMention, and objectMention.
         - weight must always be present.
         - weight must be a decimal number between 0.0 and 1.0.
 
@@ -92,11 +101,30 @@ public class GeminiTripleExtractorAdapter implements TripleExtractor {
                 .call()
                 .entity(TripleExtractionResult.class);
 
+        return toTriples(result);
+    }
+
+    static List<Triple> toTriples(TripleExtractionResult result) {
         if (result == null || result.triples() == null) return List.of();
 
         return result.triples().stream()
-                .map(t -> new Triple(t.subject(), t.predicate(), t.object(), t.weight()))
+                .map(t -> new Triple(
+                        collapseSpaces(t.subject()),
+                        readable(t.predicate()),
+                        collapseSpaces(t.object()),
+                        t.weight(),
+                        t.subjectMention(),
+                        t.objectMention()
+                ))
                 .toList();
+    }
+
+    private static String readable(String predicate) {
+        return predicate == null ? null : collapseSpaces(predicate.replace('_', ' ')).toLowerCase(Locale.ROOT);
+    }
+
+    private static String collapseSpaces(String text) {
+        return text == null ? null : text.strip().replaceAll("\\s+", " ");
     }
 
 

@@ -26,7 +26,7 @@ The project is intentionally a **retrieval backend**, not a chat interface. Post
 
 **What the evaluation actually found:** In a controlled 60-query fixture (30 multi-hop), graph-augmented retrieval raised multi-hop nDCG@10 from **0.6498 to 0.9593 (+47.6%)**, but increased p95 from **19.03 ms to 418.36 ms**. Recall@10 was **1.0 for both paths**; the improvement is ranking, not recall. A 12-query Docker-backed CI gate protects selected quality regressions, not performance SLAs.
 
-**Trade-offs still open:** operating two stores requires reconciliation; an automated graph rebuild and fallback from unavailable GDS to dense retrieval are not yet supported end-to-end.
+**Trade-offs still open:** operating two stores requires reconciliation; an automated graph rebuild is not yet supported.
 
 > **Maturity:** experimental retrieval backend. Kairos has automated quality and security checks, but it has not undergone an independent security audit and does not claim production readiness. No software license or contribution policy has been published yet.
 
@@ -540,8 +540,10 @@ The exact check names should be selected from a completed run in the repository 
 | `/sources` or `/sources/search` returns `401` | The route requires a valid JWT | Log in or confirm the user and send `Authorization: Bearer $TOKEN` |
 | A route returns `429` | The user, or the IP address in `/auth/**`, went over the rate limit | Wait the seconds in `Retry-After`, or change the limits in [docs/configuration.md](docs/configuration.md) |
 | Upload returns `201` but search is empty | Enrichment runs asynchronously | Poll `/sources/progress` and wait for processed chunks |
+| Upload returns `413` or `422` | The source is above a size limit | Split the source, or change the limits in [docs/configuration.md](docs/configuration.md) |
 | A source reports `FAILED` | A chunk failed during enrichment | Inspect application logs, then call `POST /sources/{sourceId}/retry` to retry only failed chunks. |
-| Graph results are empty | Neo4j GDS is unavailable or graph enrichment has not completed | Check Neo4j logs and the application warning about unavailable GDS procedures |
+| Search returns `GRAPH_UNAVAILABLE` and no triples | Neo4j is down, slow, or without the GDS procedures; the chunks come only from the vector search | Check Neo4j logs and the application warning "Knowledge graph unavailable" |
+| Search returns `GRAPH_EMPTY` | Graph enrichment has not completed or the graph has nothing related | Check the source progress |
 | Existing local data fails schema validation | A volume was created with an older schema | For disposable development data, run `docker compose down --volumes` and recreate the stack |
 | Gemini extraction fails | The API key or model configuration is missing or invalid | Check `GEMINI_API_KEY`, `KAIROS_LLM_MODEL`, and Spring AI settings |
 | Logs mention `token_type_ids` are not declared | The current ONNX model does not require that input | This is expected and covered by embedding tests |
@@ -553,6 +555,8 @@ The current V1 is experimental, not a complete end-user knowledge application or
 - an automatic retry scheduler and Neo4j rebuild procedure;
 - a dense-search fallback when Neo4j GDS is unavailable;
 - request-size limits and upload-abuse controls;
+- rate limiting;
+- request-size limits, rate limiting, and upload-abuse controls;
 - a published software license, contribution guide, and vulnerability-disclosure policy;
 - broader user-management features beyond authentication and source ownership.
 

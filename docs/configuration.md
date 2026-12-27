@@ -99,14 +99,25 @@ kairos:
 | `KAIROS_GRAPH_PASSAGE_LIMIT` | `20` | Maximum graph-ranked passages returned |
 | `KAIROS_SEED_MIN_SCORE` | `0.45` | Minimum score required for a seed |
 | `KAIROS_SEED_RELATIVE_THRESHOLD` | `0.85` | Seed must be within this fraction of the best score |
+| `KAIROS_MAX_QUESTION_LENGTH` | `1000` | Longest question, in characters. Above it, `400` |
+| `KAIROS_MAX_BODY_SIZE` | `1MB` | Largest HTTP body of any route. Above it, `413` |
+| `KAIROS_MAX_TITLE_LENGTH` | `200` | Longest title of a source, in characters. Above it, `400` |
+| `KAIROS_MAX_CONTENT_LENGTH` | `200000` | Longest content of a source, in characters. Above it, `413` |
+| `KAIROS_MAX_CHUNKS` | `300` | Largest number of chunks of a source. Each chunk is one Gemini call. Above it, `422` |
+| `KAIROS_MAX_SOURCES_PER_USER` | `1000` | Largest number of sources of a user. Above it, `422` |
 | `KAIROS_HISTORY_DEFAULT_PAGE_SIZE` | `20` | Default page size for history endpoints |
 | `KAIROS_HISTORY_MAX_PAGE_SIZE` | `100` | Maximum accepted page size for history endpoints |
 | `KAIROS_INGESTION_STALLED_AFTER_MS` | `1800000` | Time without activity in a source before its unfinished chunks are resumed. Keep it above the longest time a single chunk can take, including Gemini retries |
 | `KAIROS_INGESTION_RECOVERY_INTERVAL_MS` | `300000` | Interval between searches for abandoned processing |
 | `KAIROS_CHUNK_MAX_TOKENS` | `200` | Largest chunk, in embedding tokens. At most 254. Applies only to new sources |
 | `KAIROS_CHUNK_MIN_TOKENS` | `20` | Paragraphs below this size are joined to a neighbor when both fit |
+| `KAIROS_GRAPH_SEARCH_TIMEOUT` | `10s` | Longest time for each graph query of a search before falling back to the vector search |
+| `NEO4J_CONNECTION_TIMEOUT` | `5s` | Longest wait to open a connection to Neo4j |
+| `NEO4J_ACQUISITION_TIMEOUT` | `5s` | Longest wait for a free connection of the pool |
+| `NEO4J_MAX_RETRY_TIME` | `5s` | How long a failed Neo4j transaction is retried, in searches and in ingestion |
 | `KAIROS_GRAPH_ORPHAN_CLEANUP_INTERVAL_MS` | `600000` | Interval between cleanups of leftover GDS projections |
 | `KAIROS_GRAPH_ORPHAN_MIN_AGE_MS` | `600000` | Minimum age of a projection before cleanup. Keep it above the longest search |
+| `KAIROS_CORS_ALLOWED_ORIGINS` | empty (`http://localhost:3000,http://localhost:5173` in the `local` profile) | Origins of the web clients, separated by comma. Empty disables CORS, so only same-origin pages can call the API. `*` is rejected. When set, include every origin used, even behind a proxy |
 | `KAIROS_API_DOCS_ENABLED` | `false` (`true` in the `local` profile) | Expose `/api-docs/openapi.yaml` and `/swagger-ui` without authentication; the UI loads pinned assets from jsDelivr |
 
 ## Rate Limits
