@@ -125,6 +125,20 @@ class HistoryPersistenceIntegrationTest {
     }
 
     @Test
+    void doesNotSayThereIsNoAnswerWhenTheGraphWasUnavailable() {
+        UUID userId = UUID.randomUUID();
+        Question question = historyRepository.saveQuestion(Question.create(userId, "What is a saga?"));
+        historyRepository.saveAnswer(Answer.create(question.id(), new AnswerSnapshot("hipporag-2",
+                new AnswerSnapshot.RetrievalParameters(10, 30, 10, 20, 0.45, 0.85),
+                List.of(), List.of(), List.of(), List.of(), "GRAPH_UNAVAILABLE")));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(historyRepository.findQuestionHistoryByIdAndUserId(question.id(), userId).orElseThrow().hasAnswer())
+                .isNull();
+    }
+
+    @Test
     void storesOneQuestionWhenEqualSearchesRunAtTheSameTime() throws Exception {
         UUID userId = UUID.randomUUID();
         List<Callable<UUID>> searches = Collections.nCopies(8,

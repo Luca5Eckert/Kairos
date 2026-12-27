@@ -420,7 +420,7 @@ components:
         createdAt: { type: string, format: date-time }
         answerCount: { type: integer, format: int64 }
         latestExecutionAt: { type: [string, 'null'], format: date-time }
-        hasAnswer: { type: [boolean, 'null'], description: Whether the latest execution found any passage; null when none was completed }
+        hasAnswer: { type: [boolean, 'null'], description: Whether the latest execution found any passage; null when none was completed or when the graph was unavailable and nothing was found without it }
     RetrievalParameters:
       type: object
       properties:

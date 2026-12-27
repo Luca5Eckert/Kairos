@@ -84,6 +84,7 @@ public class SpringHistoryRepositoryAdapter implements HistoryRepository {
         }
         List<UUID> questionIds = projections.stream().map(QuestionHistoryProjection::getId).toList();
         return answers.findLatestByQuestionIds(questionIds).stream()
+                .filter(answer -> answer.getAnswered() != null)
                 .collect(Collectors.toMap(LatestAnswerProjection::getQuestionId, LatestAnswerProjection::getAnswered));
     }
 
