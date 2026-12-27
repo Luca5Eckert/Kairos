@@ -5,7 +5,7 @@ info:
   description: >-
     HTTP contract for Kairos. Upload and retry start asynchronous processing; poll
     /sources/progress. All protected routes require a JWT issued by /auth/login
-    or /auth/confirm-email.
+    or /auth/confirm-email. Every route has a rate limit and may return 429.
 security:
   - bearerAuth: []
 paths:
@@ -18,6 +18,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /auth/register:
     post:
       summary: Register an account pending email confirmation
@@ -28,6 +29,7 @@ paths:
         '201': { description: Account registered; confirmation sent by email }
         '400': { $ref: '#/components/responses/BadRequest' }
         '503': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /auth/confirm-email:
     post:
       summary: Confirm email and obtain a JWT
@@ -37,12 +39,14 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /users/me:
     get:
       summary: Get the authenticated user's profile
       responses:
         '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
     patch:
       summary: Update name or username
       requestBody:
@@ -51,6 +55,7 @@ paths:
         '200': { description: Updated profile, content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /users/me/password:
     post:
       summary: Change password
@@ -61,6 +66,7 @@ paths:
         '204': { description: Password changed }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /sources:
     post:
       summary: Store a source and start asynchronous enrichment
@@ -73,6 +79,7 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/UploadedSource' } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /sources/search:
     post:
       summary: Retrieve graph and passage context
@@ -82,12 +89,14 @@ paths:
         '200': { description: Retrieved context, content: { application/json: { schema: { $ref: '#/components/schemas/Context' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /sources/progress:
     get:
       summary: List source ingestion progress for the current user, newest first
       responses:
         '200': { description: Source progress, content: { application/json: { schema: { $ref: '#/components/schemas/Progress' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /sources/{sourceId}:
     get:
       summary: Read an owned source with what was extracted so far
@@ -98,6 +107,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /sources/{sourceId}/retry:
     post:
       summary: Retry failed chunks of an owned source
@@ -109,6 +119,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /graph:
     get:
       summary: Read the concept graph of the current user
@@ -122,6 +133,7 @@ paths:
         '200': { description: Concepts and their relations, content: { application/json: { schema: { $ref: '#/components/schemas/Graph' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /concepts:
     get:
       summary: Read a concept with its incoming and outgoing relations
@@ -132,6 +144,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /suggestions:
     get:
       summary: Suggest questions, concepts and sources while the user types
@@ -141,6 +154,7 @@ paths:
         '200': { description: Up to 5 items of each type, content: { application/json: { schema: { $ref: '#/components/schemas/Suggestions' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /history/questions:
     get:
       summary: List questions of the current user, latest execution first
@@ -151,6 +165,7 @@ paths:
         '200': { description: Page of questions, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionPage' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /history/questions/{questionId}:
     get:
       summary: Get question metadata
@@ -161,6 +176,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /history/questions/{questionId}/answers:
     get:
       summary: List answers for a question
@@ -173,6 +189,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /history/answers/{answerId}:
     get:
       summary: Get an immutable answer snapshot
@@ -183,6 +200,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /history/answers/{answerId}/compare/{otherAnswerId}:
     get:
       summary: Compare two answers of the same question
@@ -194,6 +212,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -218,6 +237,10 @@ components:
     Unauthorized: { description: Missing or invalid JWT; produced by Spring Security and may have no JSON body }
     NotFound: { description: Entity not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Conflict: { description: Source retry conflict, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers: { Retry-After: { description: Seconds until the next request is accepted, schema: { type: integer } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unavailable: { description: Email delivery unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
     LoginRequest:

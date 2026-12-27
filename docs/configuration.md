@@ -109,6 +109,21 @@ kairos:
 | `KAIROS_GRAPH_ORPHAN_MIN_AGE_MS` | `600000` | Minimum age of a projection before cleanup. Keep it above the longest search |
 | `KAIROS_API_DOCS_ENABLED` | `false` (`true` in the `local` profile) | Expose `/api-docs/openapi.yaml` and `/swagger-ui` without authentication; the UI loads pinned assets from jsDelivr |
 
+## Rate Limits
+
+Each policy accepts `capacity` requests at once and recovers them at a constant rate during `period`. Above the limit, the API returns `429` with `Retry-After`, in seconds.
+
+| Policy | Routes | Counted by | Default | Variables |
+| --- | --- | --- | --- | --- |
+| `auth` | `/auth/**` | IP address | 10 per `1m` | `KAIROS_RATE_LIMIT_AUTH_CAPACITY`, `KAIROS_RATE_LIMIT_AUTH_PERIOD` |
+| `upload` | `POST /sources`, `POST /sources/{id}/retry` | User | 60 per `1h` | `KAIROS_RATE_LIMIT_UPLOAD_CAPACITY`, `KAIROS_RATE_LIMIT_UPLOAD_PERIOD` |
+| `search` | `POST /sources/search` | User | 20 per `1m` | `KAIROS_RATE_LIMIT_SEARCH_CAPACITY`, `KAIROS_RATE_LIMIT_SEARCH_PERIOD` |
+| `read` | Every other protected route | User | 300 per `1m` | `KAIROS_RATE_LIMIT_READ_CAPACITY`, `KAIROS_RATE_LIMIT_READ_PERIOD` |
+
+`KAIROS_RATE_LIMIT_ENABLED=false` turns the limits off.
+
+Behind a reverse proxy, every client has the address of the proxy, so all of them share the `auth` limit. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` to read the client address from `X-Forwarded-For`. It is not enabled by default because, without a proxy in front, anyone could forge the header.
+
 ## Graph Search
 
 ```yaml
