@@ -185,15 +185,14 @@ class AutomaticChunkRetryIntegrationTest {
     @Test
     void doesNotClaimAChunkThatAnotherTransactionIsClaiming() {
         List<UUID> chunkIds = List.of(save(ChunkProcessingStatus.FAILED, retryAt(NOW)).getId());
-        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
-        transaction.executeWithoutResult(status -> {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             assertThat(chunkRepository.claimDueForRetry(chunkIds, NOW)).isEqualTo(chunkIds);
-            assertThat(get(threads.submit(() -> transaction.execute(
-                    other -> chunkRepository.claimDueForRetry(chunkIds, NOW))))).isEmpty();
+            Future<List<UUID>> other = threads.submit(() -> claimInNewTransaction(chunkIds));
+            assertThat(get(other)).isEmpty();
         });
 
-        assertThat(transaction.execute(status -> chunkRepository.claimDueForRetry(chunkIds, NOW))).isEmpty();
+        assertThat(claimInNewTransaction(chunkIds)).isEmpty();
     }
 
     @Test
@@ -240,6 +239,11 @@ class AutomaticChunkRetryIntegrationTest {
         claimDue(NOW);
 
         assertThatThrownBy(() -> manualRetry.execute(source.getId())).isInstanceOf(SourceRetryConflictException.class);
+    }
+
+    private List<UUID> claimInNewTransaction(List<UUID> chunkIds) {
+        return new TransactionTemplate(transactionManager)
+                .execute(status -> chunkRepository.claimDueForRetry(chunkIds, NOW));
     }
 
     private List<UUID> claimDue(Instant now) {
