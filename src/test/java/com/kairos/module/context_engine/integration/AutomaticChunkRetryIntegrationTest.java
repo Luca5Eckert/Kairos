@@ -98,6 +98,7 @@ class AutomaticChunkRetryIntegrationTest {
 
     private ExecutorService threads;
     private Source source;
+    private int nextIndex;
 
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
@@ -263,7 +264,7 @@ class AutomaticChunkRetryIntegrationTest {
 
     private Chunk save(ChunkProcessingStatus status, ChunkRetryState retryState) {
         return chunkRepository.save(
-                new Chunk(UUID.randomUUID(), source, "chunk", 0, status, null, null, null, retryState));
+                new Chunk(UUID.randomUUID(), source, "chunk", nextIndex++, status, null, null, null, retryState));
     }
 
     private static ChunkRetryState retryAt(Instant nextRetryAt) {
