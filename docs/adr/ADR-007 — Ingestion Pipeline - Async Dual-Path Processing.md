@@ -13,8 +13,8 @@ The implementation differs materially from the proposal below:
 - `POST /sources` returns `201 Created` with no status payload; `GET /sources/{id}` is not implemented.
 - An in-process asynchronous `CreatedSourceEvent` starts enrichment after a successful upload transaction.
 - Chunks use a single `processed` flag. The proposed source-state machine is not implemented.
-- The code does not use the proposed parallel per-chunk paths, virtual-thread executor, retry/backoff policy, or synonymy workflow.
-- `POST /sources/{id}/reprocess` is **not** implemented. There is no scheduler, CLI command, or supported administrative operation for retrying failed enrichment.
+- The code does not use the proposed parallel per-chunk paths, virtual-thread executor, or synonymy workflow.
+- `POST /sources/{id}/reprocess` is **not** implemented. Since #95, a scheduled job retries failed chunks with backoff, using state stored in PostgreSQL. The owner can also call `POST /sources/{id}/retry`.
 
 The sections below preserve the original design rationale and proposed future behavior. Refer to [Security, Privacy, and Operational Limitations](../operations.md) and the README for the behavior that exists today.
 

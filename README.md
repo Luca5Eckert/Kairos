@@ -260,7 +260,7 @@ sequenceDiagram
     G->>PG: Mark chunk processed
 ```
 
-If enrichment fails, the affected chunk is marked as `FAILED`, chunks already completed remain complete, and processing continues with the remaining claimed chunks. The authenticated owner can retry only failed chunks through `POST /sources/{sourceId}/retry`; automatic retries of failed chunks remain intentionally out of scope. Processing abandoned by a restart is resumed by a scheduled job.
+If enrichment fails, the affected chunk is marked as `FAILED`, chunks already completed remain complete, and processing continues with the remaining claimed chunks. A scheduled job retries failed chunks with exponential backoff up to a limit of attempts, and the authenticated owner can retry them at any time through `POST /sources/{sourceId}/retry`. See [operations](docs/operations.md#automatic-retry-of-failed-chunks). Processing abandoned by a restart is resumed by a scheduled job.
 
 ## Retrieval and history flow
 
@@ -541,7 +541,7 @@ The exact check names should be selected from a completed run in the repository 
 | A route returns `429` | The user, or the IP address in `/auth/**`, went over the rate limit | Wait the seconds in `Retry-After`, or change the limits in [docs/configuration.md](docs/configuration.md) |
 | Upload returns `201` but search is empty | Enrichment runs asynchronously | Poll `/sources/progress` and wait for processed chunks |
 | Upload returns `413` or `422` | The source is above a size limit | Split the source, or change the limits in [docs/configuration.md](docs/configuration.md) |
-| A source reports `FAILED` | A chunk failed during enrichment | Inspect application logs, then call `POST /sources/{sourceId}/retry` to retry only failed chunks. |
+| A source reports `FAILED` | A chunk failed during enrichment | Transient failures are retried automatically. To retry at once, or after the last attempt, inspect the application logs and call `POST /sources/{sourceId}/retry`. |
 | Search returns `GRAPH_UNAVAILABLE` and no triples | Neo4j is down, slow, or without the GDS procedures; the chunks come only from the vector search | Check Neo4j logs and the application warning "Knowledge graph unavailable" |
 | Search returns `GRAPH_EMPTY` | Graph enrichment has not completed or the graph has nothing related | Check the source progress |
 | Existing local data fails schema validation | A volume was created with an older schema | For disposable development data, run `docker compose down --volumes` and recreate the stack |
@@ -552,7 +552,7 @@ The exact check names should be selected from a completed run in the repository 
 
 The current V1 is experimental, not a complete end-user knowledge application or a security-audited production service. The main remaining gaps are:
 
-- an automatic retry scheduler and Neo4j rebuild procedure;
+- a Neo4j rebuild procedure;
 - a published software license, contribution guide, and vulnerability-disclosure policy;
 - broader user-management features beyond authentication and source ownership.
 

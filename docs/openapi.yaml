@@ -114,6 +114,9 @@ paths:
   /sources/{sourceId}/retry:
     post:
       summary: Retry failed chunks of an owned source
+      description: >-
+        Takes every failed chunk, even those waiting for an automatic retry or without attempts left, and gives
+        them all their automatic attempts back. Answers 409 while a chunk of the source is being processed.
       parameters:
         - $ref: '#/components/parameters/SourceId'
       responses:
