@@ -1,8 +1,10 @@
 package com.kairos.module.context_engine.infrastructure.relational.repository.chunk;
 
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.retry.DueChunk;
 import com.kairos.module.context_engine.infrastructure.relational.entity.ChunkEntity;
 import com.kairos.module.context_engine.infrastructure.relational.projection.PassageCandidateProjection;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -85,4 +87,28 @@ public interface JpaChunkRepository extends JpaRepository<ChunkEntity, UUID> {
                      @Param("unfinished") Collection<ChunkProcessingStatus> unfinished,
                      @Param("status") ChunkProcessingStatus status,
                      @Param("updatedAt") Instant updatedAt);
+
+    @Query("""
+            select new com.kairos.module.context_engine.domain.model.content.retry.DueChunk(c.id, c.source.id)
+            from ChunkEntity c
+            where c.processingStatus = com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus.FAILED
+              and c.nextRetryAt <= :now
+            order by c.nextRetryAt, c.id
+            """)
+    List<DueChunk> findDueForRetry(@Param("now") Instant now, Limit limit);
+
+    long countByProcessingStatusAndNextRetryAtLessThanEqual(ChunkProcessingStatus status, Instant now);
+
+    long countByProcessingStatusAndFailedAttemptsGreaterThan(ChunkProcessingStatus status, int failedAttempts);
+
+    /** Locks the chunks that can be claimed, skipping those another transaction is claiming. */
+    @Query(value = """
+            SELECT id FROM chunks
+            WHERE id IN (:ids)
+              AND processing_status = 'FAILED'
+              AND next_retry_at <= :now
+            ORDER BY chunk_index
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<UUID> lockDueForRetry(@Param("ids") Collection<UUID> ids, @Param("now") Instant now);
 }

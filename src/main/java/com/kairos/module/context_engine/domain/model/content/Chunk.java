@@ -1,5 +1,9 @@
 package com.kairos.module.context_engine.domain.model.content;
 
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkFailureCode;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkRetryState;
+
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -21,6 +25,8 @@ public class Chunk {
 
     private float[] embedding;
 
+    private ChunkRetryState retryState;
+
     public Chunk(UUID id, Source source, String content, int index, boolean processed, float[] embedding) {
         this(id, source, content, index,
                 processed ? ChunkProcessingStatus.COMPLETED : ChunkProcessingStatus.PENDING,
@@ -33,6 +39,11 @@ public class Chunk {
 
     public Chunk(UUID id, Source source, String content, int index, ChunkProcessingStatus processingStatus,
                  float[] embedding, Integer startOffset, Integer endOffset) {
+        this(id, source, content, index, processingStatus, embedding, startOffset, endOffset, ChunkRetryState.NONE);
+    }
+
+    public Chunk(UUID id, Source source, String content, int index, ChunkProcessingStatus processingStatus,
+                 float[] embedding, Integer startOffset, Integer endOffset, ChunkRetryState retryState) {
         this.id = id;
         this.source = source;
         this.content = content;
@@ -41,6 +52,7 @@ public class Chunk {
         this.embedding = embedding;
         this.startOffset = startOffset;
         this.endOffset = endOffset;
+        this.retryState = retryState;
     }
 
     public Chunk(UUID id, Source source, String content, int index, boolean processed) {
@@ -75,14 +87,27 @@ public class Chunk {
 
     public void markAsProcessed() {
         this.processingStatus = ChunkProcessingStatus.COMPLETED;
+        this.retryState = retryState.completed();
     }
 
     public void markAsProcessing() {
         this.processingStatus = ChunkProcessingStatus.PROCESSING;
     }
 
-    public void markAsFailed() {
+    /** Starts a manual retry, which gives the chunk all its automatic attempts back. */
+    public void restartProcessing() {
+        this.processingStatus = ChunkProcessingStatus.PROCESSING;
+        this.retryState = ChunkRetryState.NONE;
+    }
+
+    /** @param nextRetryAt when to retry automatically, or null if the failure is final */
+    public void markAsFailed(ChunkFailureCode code, Instant failedAt, Instant nextRetryAt) {
         this.processingStatus = ChunkProcessingStatus.FAILED;
+        this.retryState = retryState.failed(code, failedAt, nextRetryAt);
+    }
+
+    public ChunkRetryState getRetryState() {
+        return retryState;
     }
 
     public UUID getId() {

@@ -2,9 +2,12 @@ package com.kairos.module.context_engine.infrastructure.relational.repository.ch
 
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.retry.DueChunk;
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.infrastructure.relational.entity.ChunkEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -75,6 +78,35 @@ public class SpringChunkRepositoryAdapter implements ChunkRepository {
     @Override
     public void claimUnfinished(List<UUID> chunkIds) {
         chunkRepository.updateStatus(chunkIds, UNFINISHED, ChunkProcessingStatus.PROCESSING, Instant.now());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DueChunk> findDueForRetry(Instant now, int limit) {
+        return chunkRepository.findDueForRetry(now, Limit.of(limit));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countDueForRetry(Instant now) {
+        return chunkRepository.countByProcessingStatusAndNextRetryAtLessThanEqual(ChunkProcessingStatus.FAILED, now);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countRetriesInProgress() {
+        return chunkRepository.countByProcessingStatusAndFailedAttemptsGreaterThan(ChunkProcessingStatus.PROCESSING, 0);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<UUID> claimDueForRetry(List<UUID> chunkIds, Instant now) {
+        List<UUID> claimed = chunkRepository.lockDueForRetry(chunkIds, now);
+        if (!claimed.isEmpty()) {
+            chunkRepository.updateStatus(claimed, Set.of(ChunkProcessingStatus.FAILED),
+                    ChunkProcessingStatus.PROCESSING, Instant.now());
+        }
+        return claimed;
     }
 
 }

@@ -6,7 +6,12 @@ import com.kairos.module.context_engine.domain.model.Triple;
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
 import com.kairos.module.context_engine.domain.model.content.Source;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkFailureCode;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkRetryState;
+import com.kairos.module.context_engine.domain.policy.ChunkRetryPolicy;
 import com.kairos.module.context_engine.domain.port.embedding.EmbeddingProvider;
+import com.kairos.module.context_engine.domain.port.failure.ChunkFailureClassifier;
+import com.kairos.module.context_engine.domain.port.telemetry.ChunkRetryMetrics;
 import com.kairos.module.context_engine.domain.port.extraction.TripleExtractor;
 import com.kairos.module.context_engine.domain.port.graph.KnowledgeGraphStore;
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
@@ -17,10 +22,15 @@ import com.kairos.module.context_engine.domain.port.repository.ConceptMentionRep
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +48,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class GenerateSourceContextUseCaseTest {
 
+    private static final Instant NOW = Instant.parse("2026-12-30T12:00:00Z");
+
     @Mock TripleExtractor tripleExtractor;
     @Mock EmbeddingProvider embeddingProvider;
     @Mock KnowledgeGraphStore knowledgeGraphStore;
@@ -45,7 +57,10 @@ class GenerateSourceContextUseCaseTest {
     @Mock SourceRepository sourceRepository;
     @Mock TripleRepository tripleRepository;
     @Mock ConceptMentionRepository conceptMentionRepository;
-    @InjectMocks GenerateSourceContextUseCase useCase;
+    @Mock ChunkFailureClassifier failureClassifier;
+    @Mock ChunkRetryMetrics retryMetrics;
+
+    private GenerateSourceContextUseCase useCase;
 
     private UUID sourceId;
     private UUID authorId;
@@ -56,6 +71,11 @@ class GenerateSourceContextUseCaseTest {
         sourceId = UUID.randomUUID();
         authorId = UUID.randomUUID();
         source = new Source(sourceId, "Source", "content", authorId);
+        ChunkRetryPolicy retryPolicy =
+                new ChunkRetryPolicy(3, Duration.ofMinutes(1), 2, Duration.ofHours(1), 0, () -> 0);
+        useCase = new GenerateSourceContextUseCase(tripleExtractor, knowledgeGraphStore, embeddingProvider,
+                chunkRepository, sourceRepository, tripleRepository, conceptMentionRepository,
+                failureClassifier, retryPolicy, retryMetrics, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private Chunk chunk(String content, int index) {
@@ -84,12 +104,17 @@ class GenerateSourceContextUseCaseTest {
         when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
         when(chunkRepository.findAllNotProcessedBySourceId(sourceId)).thenReturn(List.of(failed, completed));
         when(embeddingProvider.embed("failed")).thenThrow(new RuntimeException("provider unavailable"));
+        when(failureClassifier.classify(any())).thenReturn(ChunkFailureCode.EMBEDDING_FAILURE);
         when(embeddingProvider.embed("completed")).thenReturn(new float[]{0.2f});
         when(tripleExtractor.extract("completed")).thenReturn(List.of());
 
         useCase.execute(GenerateSourceContextCommand.of(sourceId));
 
         assertThat(failed.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.FAILED);
+        assertThat(failed.getRetryState())
+                .isEqualTo(new ChunkRetryState(1, NOW, NOW.plusSeconds(60), ChunkFailureCode.EMBEDDING_FAILURE));
+        verify(retryMetrics).retryScheduled(ChunkFailureCode.EMBEDDING_FAILURE);
+        verify(retryMetrics, never()).retrySucceeded();
         assertThat(completed.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.COMPLETED);
         verify(tripleExtractor, never()).extract("failed");
         verify(tripleExtractor).extract("completed");
@@ -142,5 +167,93 @@ class GenerateSourceContextUseCaseTest {
 
         verifyNoInteractions(embeddingProvider, tripleExtractor, knowledgeGraphStore, tripleRepository);
         verify(chunkRepository, never()).save(any());
+    }
+
+    @Test
+    void executeClaimed_completesAChunkThatHadFailed() {
+        Chunk chunk = failedBefore(1);
+        givenClaimed(chunk);
+        when(embeddingProvider.embed("chunk")).thenReturn(new float[]{0.1f});
+        when(tripleExtractor.extract("chunk")).thenReturn(List.of());
+
+        useCase.executeClaimed(sourceId, List.of(chunk.getId()));
+
+        assertThat(chunk.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.COMPLETED);
+        assertThat(chunk.getRetryState().nextRetryAt()).isNull();
+        verify(retryMetrics).retrySucceeded();
+    }
+
+    @Test
+    void executeClaimed_stopsSchedulingAfterTheLastAttempt() {
+        Chunk chunk = failedBefore(2);
+        givenClaimed(chunk);
+        when(embeddingProvider.embed("chunk")).thenThrow(new RuntimeException("provider unavailable"));
+        when(failureClassifier.classify(any())).thenReturn(ChunkFailureCode.UNEXPECTED);
+
+        useCase.executeClaimed(sourceId, List.of(chunk.getId()));
+
+        assertThat(chunk.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.FAILED);
+        assertThat(chunk.getRetryState()).isEqualTo(new ChunkRetryState(3, NOW, null, ChunkFailureCode.UNEXPECTED));
+        verify(retryMetrics).failedForGood(ChunkFailureCode.UNEXPECTED);
+        verify(retryMetrics, never()).retryScheduled(any());
+    }
+
+    @Test
+    void executeClaimed_doesNotScheduleAPermanentFailure() {
+        Chunk chunk = failedBefore(0);
+        givenClaimed(chunk);
+        when(embeddingProvider.embed("chunk")).thenThrow(new RuntimeException("rejected"));
+        when(failureClassifier.classify(any())).thenReturn(ChunkFailureCode.LLM_REQUEST_REJECTED);
+
+        useCase.executeClaimed(sourceId, List.of(chunk.getId()));
+
+        assertThat(chunk.getRetryState().nextRetryAt()).isNull();
+        verify(retryMetrics).failedForGood(ChunkFailureCode.LLM_REQUEST_REJECTED);
+    }
+
+    @Test
+    void executeClaimed_countsTheAttemptWhenTheResultCannotBeStored() {
+        Chunk chunk = failedBefore(1);
+        givenClaimed(chunk);
+        when(embeddingProvider.embed("chunk")).thenReturn(new float[]{0.1f});
+        when(tripleExtractor.extract("chunk")).thenReturn(List.of());
+        when(chunkRepository.save(chunk))
+                .thenReturn(chunk)
+                .thenThrow(new IllegalStateException("database down"))
+                .thenReturn(chunk);
+        when(failureClassifier.classify(any())).thenReturn(ChunkFailureCode.DATABASE_FAILURE);
+
+        useCase.executeClaimed(sourceId, List.of(chunk.getId()));
+
+        assertThat(chunk.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.FAILED);
+        assertThat(chunk.getRetryState().failedAttempts()).isEqualTo(2);
+        verify(retryMetrics, never()).retrySucceeded();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void executeClaimed_logsTheFailureWithoutTheContent(CapturedOutput output) {
+        Chunk chunk = failedBefore(0);
+        givenClaimed(chunk);
+        when(embeddingProvider.embed("chunk"))
+                .thenThrow(new RuntimeException("cannot parse: private words", new IllegalStateException("private words")));
+        when(failureClassifier.classify(any())).thenReturn(ChunkFailureCode.UNEXPECTED);
+
+        useCase.executeClaimed(sourceId, List.of(chunk.getId()));
+
+        assertThat(output)
+                .contains("sourceId=" + sourceId, "chunkId=" + chunk.getId(), "attempt=1",
+                        "nextRetryAt=" + NOW.plusSeconds(60), "java.lang.IllegalStateException")
+                .doesNotContain("private words");
+    }
+
+    private Chunk failedBefore(int failedAttempts) {
+        return new Chunk(UUID.randomUUID(), source, "chunk", 0, ChunkProcessingStatus.PROCESSING, null, null, null,
+                new ChunkRetryState(failedAttempts, null, null, null));
+    }
+
+    private void givenClaimed(Chunk chunk) {
+        when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
+        when(chunkRepository.findAllByIds(List.of(chunk.getId()))).thenReturn(List.of(chunk));
     }
 }

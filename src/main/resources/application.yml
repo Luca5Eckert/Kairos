@@ -106,6 +106,15 @@ kairos:
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
+    retry:
+      enabled: ${KAIROS_INGESTION_RETRY_ENABLED:true}
+      interval: ${KAIROS_INGESTION_RETRY_INTERVAL:1m}
+      max-in-progress: ${KAIROS_INGESTION_RETRY_MAX_IN_PROGRESS:20}
+      max-attempts: ${KAIROS_INGESTION_RETRY_MAX_ATTEMPTS:5}
+      initial-backoff: ${KAIROS_INGESTION_RETRY_INITIAL_BACKOFF:1m}
+      multiplier: ${KAIROS_INGESTION_RETRY_MULTIPLIER:4}
+      max-backoff: ${KAIROS_INGESTION_RETRY_MAX_BACKOFF:1h}
+      jitter: ${KAIROS_INGESTION_RETRY_JITTER:0.2}
     chunking:
       max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
       min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}

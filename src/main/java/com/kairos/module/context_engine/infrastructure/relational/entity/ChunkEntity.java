@@ -2,6 +2,8 @@ package com.kairos.module.context_engine.infrastructure.relational.entity;
 
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkFailureCode;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkRetryState;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -51,6 +53,19 @@ public class ChunkEntity {
     @Column(name = "end_offset")
     private Integer endOffset;
 
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts;
+
+    @Column(name = "last_failed_at")
+    private Instant lastFailedAt;
+
+    @Column(name = "next_retry_at")
+    private Instant nextRetryAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_code")
+    private ChunkFailureCode failureCode;
+
     public ChunkEntity(UUID id, SourceEntity source, String content, int index,
                        ChunkProcessingStatus processingStatus, float[] embedding) {
         this.id = id;
@@ -73,6 +88,11 @@ public class ChunkEntity {
         );
         entity.startOffset = chunk.getStartOffset();
         entity.endOffset = chunk.getEndOffset();
+        ChunkRetryState retryState = chunk.getRetryState();
+        entity.failedAttempts = retryState.failedAttempts();
+        entity.lastFailedAt = retryState.lastFailedAt();
+        entity.nextRetryAt = retryState.nextRetryAt();
+        entity.failureCode = retryState.failureCode();
         return entity;
     }
 
@@ -85,7 +105,8 @@ public class ChunkEntity {
                 processingStatus,
                 embedding,
                 startOffset,
-                endOffset
+                endOffset,
+                new ChunkRetryState(failedAttempts, lastFailedAt, nextRetryAt, failureCode)
         );
     }
 }
