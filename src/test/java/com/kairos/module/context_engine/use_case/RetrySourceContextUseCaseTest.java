@@ -6,6 +6,8 @@ import com.kairos.module.context_engine.domain.exception.SourceRetryConflictExce
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
 import com.kairos.module.context_engine.domain.model.content.Source;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkFailureCode;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkRetryState;
 import com.kairos.module.context_engine.domain.port.event.SourceEventPublisher;
 import com.kairos.module.context_engine.domain.port.repository.ChunkRepository;
 import com.kairos.module.context_engine.domain.port.repository.SourceRepository;
@@ -20,6 +22,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,7 +58,8 @@ class RetrySourceContextUseCaseTest {
     @Test
     void execute_claimsOnlyFailedChunksAndPublishesRetry() {
         Chunk failed = new Chunk(UUID.randomUUID(), source, "failed", 0,
-                ChunkProcessingStatus.FAILED, null);
+                ChunkProcessingStatus.FAILED, null, null, null,
+                new ChunkRetryState(5, Instant.EPOCH, null, ChunkFailureCode.LLM_UNAVAILABLE));
         when(sourceRepository.findByIdAndAuthorIdForUpdate(sourceId, userId)).thenReturn(Optional.of(source));
         when(chunkRepository.findAllBySourceIdAndStatus(sourceId, ChunkProcessingStatus.PROCESSING))
                 .thenReturn(List.of());
@@ -65,6 +69,7 @@ class RetrySourceContextUseCaseTest {
         useCase.execute(sourceId);
 
         assertThat(failed.getProcessingStatus()).isEqualTo(ChunkProcessingStatus.PROCESSING);
+        assertThat(failed.getRetryState()).isEqualTo(ChunkRetryState.NONE);
         ArgumentCaptor<RetrySourceContextEvent> event = ArgumentCaptor.forClass(RetrySourceContextEvent.class);
         verify(eventPublisher).send(event.capture());
         assertThat(event.getValue().chunkIds()).containsExactly(failed.getId());

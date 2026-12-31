@@ -4,6 +4,10 @@ import com.kairos.module.context_engine.application.command.GenerateSourceContex
 import com.kairos.module.context_engine.domain.model.content.TripleExtracted;
 import com.kairos.module.context_engine.domain.port.embedding.EmbeddingProvider;
 import com.kairos.module.context_engine.domain.model.content.Chunk;
+import com.kairos.module.context_engine.domain.model.content.retry.ChunkFailureCode;
+import com.kairos.module.context_engine.domain.policy.ChunkRetryPolicy;
+import com.kairos.module.context_engine.domain.port.failure.ChunkFailureClassifier;
+import com.kairos.module.context_engine.domain.port.telemetry.ChunkRetryMetrics;
 import com.kairos.module.context_engine.domain.model.knowledge.KnowledgeTriple;
 import com.kairos.module.context_engine.domain.model.knowledge.Passage;
 import com.kairos.module.context_engine.domain.model.content.Source;
@@ -19,13 +23,20 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class GenerateSourceContextUseCase {
+
+    private static final int MAX_LOGGED_CAUSES = 5;
 
     private final TripleExtractor tripleExtractor;
     private final KnowledgeGraphStore knowledgeGraphStore;
@@ -36,6 +47,11 @@ public class GenerateSourceContextUseCase {
     private final SourceRepository sourceRepository;
     private final TripleRepository tripleRepository;
     private final ConceptMentionRepository conceptMentionRepository;
+
+    private final ChunkFailureClassifier failureClassifier;
+    private final ChunkRetryPolicy retryPolicy;
+    private final ChunkRetryMetrics retryMetrics;
+    private final Clock clock;
 
     /**
      * Generates context for a given source by chunking the content, extracting triples, and storing them in the knowledge graph.
@@ -84,12 +100,44 @@ public class GenerateSourceContextUseCase {
                 chunk.markAsProcessed();
                 chunkRepository.save(chunk);
             } catch (RuntimeException exception) {
-                chunk.markAsFailed();
-                chunkRepository.save(chunk);
-                log.error("Failed to generate source context for sourceId={} chunkId={}",
-                        source.getId(), chunk.getId(), exception);
+                handleFailure(source, chunk, exception);
+                continue;
+            }
+            if (chunk.getRetryState().hasFailedBefore()) {
+                retryMetrics.retrySucceeded();
+                log.info("Recovered chunk sourceId={} chunkId={} attempt={}",
+                        source.getId(), chunk.getId(), chunk.getRetryState().failedAttempts() + 1);
             }
         }
+    }
+
+    private void handleFailure(Source source, Chunk chunk, RuntimeException exception) {
+        ChunkFailureCode code = failureClassifier.classify(exception);
+        Instant failedAt = clock.instant();
+        int attempt = chunk.getRetryState().failedAttempts() + 1;
+        Instant nextRetryAt = retryPolicy.nextRetryAt(attempt, code, failedAt).orElse(null);
+
+        chunk.markAsFailed(code, failedAt, nextRetryAt);
+        chunkRepository.save(chunk);
+
+        if (nextRetryAt != null) {
+            retryMetrics.retryScheduled(code);
+            log.warn("Failed to process chunk sourceId={} chunkId={} attempt={} failureCode={} nextRetryAt={} error={}",
+                    source.getId(), chunk.getId(), attempt, code, nextRetryAt, describe(exception));
+        } else {
+            retryMetrics.failedForGood(code);
+            log.error("Failed to process chunk, no automatic retry left sourceId={} chunkId={} attempt={} failureCode={} error={}",
+                    source.getId(), chunk.getId(), attempt, code, describe(exception));
+        }
+    }
+
+    /** Names the exceptions and where each one was thrown. The messages can quote the chunk, so they are left out. */
+    private static String describe(Throwable exception) {
+        return Stream.iterate(exception, Objects::nonNull, Throwable::getCause)
+                .limit(MAX_LOGGED_CAUSES)
+                .map(cause -> cause.getClass().getName()
+                        + (cause.getStackTrace().length > 0 ? "@" + cause.getStackTrace()[0] : ""))
+                .collect(Collectors.joining(" <- "));
     }
 
     private void processChunk(Chunk chunk, UUID userId) {

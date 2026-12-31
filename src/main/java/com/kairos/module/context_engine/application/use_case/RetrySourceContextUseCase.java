@@ -39,7 +39,7 @@ public class RetrySourceContextUseCase {
         }
 
         failedChunks.forEach(chunk -> {
-            chunk.markAsProcessing();
+            chunk.restartProcessing();
             chunkRepository.save(chunk);
         });
 

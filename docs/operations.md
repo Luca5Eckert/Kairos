@@ -61,7 +61,34 @@ Neo4j graph mutation uses `MERGE` for a passage keyed by `chunkId` and for a tri
 
 The internal enrichment use case selects chunks in the `PENDING` state. It runs automatically after a new source is committed through an in-process asynchronous event.
 
-That event lives in memory, so a restart can leave chunks in `PENDING` or `PROCESSING`. A scheduled job resumes them when no chunk of the source changed for `KAIROS_INGESTION_STALLED_AFTER_MS`. Activity is measured per source because chunks are claimed together and processed one by one. The source row is locked while its chunks are claimed, so two application instances do not resume the same source. Resumed chunks call Gemini again. Chunks in `FAILED` are not resumed automatically.
+That event lives in memory, so a restart can leave chunks in `PENDING` or `PROCESSING`. A scheduled job resumes them when no chunk of the source changed for `KAIROS_INGESTION_STALLED_AFTER_MS`. Activity is measured per source because chunks are claimed together and processed one by one. The source row is locked while its chunks are claimed, so two application instances do not resume the same source. Resumed chunks call Gemini again.
+
+## Automatic retry of failed chunks
+
+When a chunk fails, PostgreSQL stores the number of failed attempts, the date and code of the last failure, and the date of the next retry. A scheduled job claims the `FAILED` chunks that are due and processes only them. Because the state is in the database, a restart does not lose it. The settings are in [configuration.md](configuration.md).
+
+| Failure code | Automatic retry |
+| --- | --- |
+| `LLM_REQUEST_REJECTED` (Gemini answered `400` or `413`) | No |
+| `LLM_UNAVAILABLE` (any other Gemini error, such as quota, credentials, or timeout) | Yes |
+| `EMBEDDING_FAILURE`, `GRAPH_FAILURE`, `DATABASE_FAILURE`, `UNEXPECTED` | Yes |
+
+A chunk that reaches the maximum number of attempts, or fails with a permanent code, stays `FAILED` and visible in the progress, without a date for the next retry. Gemini can also answer `400` to an invalid API key; after fixing the key, retry those sources manually.
+
+`POST /sources/{sourceId}/retry` works as before and has precedence over the schedule: it takes every failed chunk of the source, even those not due, permanent, or without attempts left, and resets the count of attempts. If the job claimed a chunk of the source first, the endpoint answers `409` until that processing ends. Both lock the source row, and the job also locks the chunks it claims, so a chunk is never claimed twice, even with more than one instance.
+
+If the application stops during a retry, the job for abandoned processing resumes the chunk, as described above, and the count of attempts is kept. Until then, the chunk uses one of the places of `KAIROS_INGESTION_RETRY_MAX_IN_PROGRESS`. Processing is not exactly-once.
+
+Chunks that failed before this feature have no date for the next retry and still need the manual one.
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `kairos.ingestion.retry.scheduled` | Counter, label `code` | Failures that got a date for the next retry |
+| `kairos.ingestion.retry.succeeded` | Counter | Chunks completed after a failure |
+| `kairos.ingestion.retry.final.failures` | Counter, label `code` | Failures without a next automatic retry |
+| `kairos.ingestion.retry.due` | Gauge | Chunks that were due at the last run of the job. Every instance reports the same backlog, so do not add them |
+
+The failure logs of Kairos have the source, chunk, attempt, code, next retry, and the class and origin of each exception. They leave out the exception messages, which can quote the chunk.
 
 ## Multi-user graph isolation
 
@@ -71,6 +98,6 @@ For graph search, Kairos creates a GDS projection filtered by the authenticated 
 
 ## Recovery and operator limitations
 
-The model permits Neo4j to be reconstructed from durable PostgreSQL chunks and triples, but Kairos does not expose a supported command, endpoint, or job to perform that reconstruction. Source progress is observable through `GET /sources/progress`, and the authenticated owner can retry failed enrichment with `POST /sources/{sourceId}/retry`. Only processing abandoned by a restart is resumed automatically; chunks that failed still need the explicit retry.
+The model permits Neo4j to be reconstructed from durable PostgreSQL chunks and triples, but Kairos does not expose a supported command, endpoint, or job to perform that reconstruction. Source progress is observable through `GET /sources/progress`. Processing abandoned by a restart is resumed automatically, and failed chunks are retried automatically up to a limit. The authenticated owner can retry them at any time with `POST /sources/{sourceId}/retry`.
 
 For now, investigate failed enrichment through application logs and database state. Do not present restart, re-upload, or direct use-case invocation as a supported recovery procedure.

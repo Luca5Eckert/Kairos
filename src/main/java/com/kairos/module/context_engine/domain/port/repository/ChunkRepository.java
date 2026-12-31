@@ -2,6 +2,7 @@ package com.kairos.module.context_engine.domain.port.repository;
 
 import com.kairos.module.context_engine.domain.model.content.Chunk;
 import com.kairos.module.context_engine.domain.model.content.ChunkProcessingStatus;
+import com.kairos.module.context_engine.domain.model.content.retry.DueChunk;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,4 +30,18 @@ public interface ChunkRepository {
 
     /** Marks the given chunks as processing, ignoring the ones that already finished. */
     void claimUnfinished(List<UUID> chunkIds);
+
+    /** Finds failed chunks whose automatic retry is due, the oldest first. */
+    List<DueChunk> findDueForRetry(Instant now, int limit);
+
+    long countDueForRetry(Instant now);
+
+    /** Counts the chunks being processed after a failure. */
+    long countRetriesInProgress();
+
+    /**
+     * Marks as processing the given chunks that are still failed and due, and returns only those.
+     * The claim is atomic: a chunk is returned to a single caller. Requires a transaction.
+     */
+    List<UUID> claimDueForRetry(List<UUID> chunkIds, Instant now);
 }

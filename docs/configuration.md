@@ -83,6 +83,15 @@ kairos:
   ingestion:
     stalled-after-ms: ${KAIROS_INGESTION_STALLED_AFTER_MS:1800000}
     recovery-interval-ms: ${KAIROS_INGESTION_RECOVERY_INTERVAL_MS:300000}
+    retry:
+      enabled: ${KAIROS_INGESTION_RETRY_ENABLED:true}
+      interval: ${KAIROS_INGESTION_RETRY_INTERVAL:1m}
+      max-in-progress: ${KAIROS_INGESTION_RETRY_MAX_IN_PROGRESS:20}
+      max-attempts: ${KAIROS_INGESTION_RETRY_MAX_ATTEMPTS:5}
+      initial-backoff: ${KAIROS_INGESTION_RETRY_INITIAL_BACKOFF:1m}
+      multiplier: ${KAIROS_INGESTION_RETRY_MULTIPLIER:4}
+      max-backoff: ${KAIROS_INGESTION_RETRY_MAX_BACKOFF:1h}
+      jitter: ${KAIROS_INGESTION_RETRY_JITTER:0.2}
     chunking:
       max-tokens: ${KAIROS_CHUNK_MAX_TOKENS:200}
       min-tokens: ${KAIROS_CHUNK_MIN_TOKENS:20}
@@ -109,6 +118,14 @@ kairos:
 | `KAIROS_HISTORY_MAX_PAGE_SIZE` | `100` | Maximum accepted page size for history endpoints |
 | `KAIROS_INGESTION_STALLED_AFTER_MS` | `1800000` | Time without activity in a source before its unfinished chunks are resumed. Keep it above the longest time a single chunk can take, including Gemini retries |
 | `KAIROS_INGESTION_RECOVERY_INTERVAL_MS` | `300000` | Interval between searches for abandoned processing |
+| `KAIROS_INGESTION_RETRY_ENABLED` | `true` | Retry failed chunks automatically. When `false`, the date of the next retry is still stored, so chunks that are already due are retried when it is enabled again |
+| `KAIROS_INGESTION_RETRY_INTERVAL` | `1m` | Interval between searches for failed chunks that are due |
+| `KAIROS_INGESTION_RETRY_MAX_IN_PROGRESS` | `20` | Largest number of chunks being retried at once, counted in the database. Two instances that search at the same moment can go over it |
+| `KAIROS_INGESTION_RETRY_MAX_ATTEMPTS` | `5` | Total attempts of a chunk, including the first one. Each attempt can call Gemini again. `1` never schedules a retry |
+| `KAIROS_INGESTION_RETRY_INITIAL_BACKOFF` | `1m` | Delay after the first failure |
+| `KAIROS_INGESTION_RETRY_MULTIPLIER` | `4` | Growth of the delay after each failure. At least `1` |
+| `KAIROS_INGESTION_RETRY_MAX_BACKOFF` | `1h` | Longest delay. The defaults wait 1, 4, 16 and 60 minutes |
+| `KAIROS_INGESTION_RETRY_JITTER` | `0.2` | Largest fraction of the delay that is randomly removed, from `0` to `1` |
 | `KAIROS_CHUNK_MAX_TOKENS` | `200` | Largest chunk, in embedding tokens. At most 254. Applies only to new sources |
 | `KAIROS_CHUNK_MIN_TOKENS` | `20` | Paragraphs below this size are joined to a neighbor when both fit |
 | `KAIROS_GRAPH_SEARCH_TIMEOUT` | `10s` | Longest time a search waits for the graph, all queries included, before falling back to the vector search |
