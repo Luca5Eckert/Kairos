@@ -9,22 +9,28 @@ public class TripleExtracted {
     private final String subject;
     private final String predicate;
     private final String object;
+    private final double weight;
 
     private float[] embedding;
 
     private final Chunk chunk;
 
-    protected TripleExtracted(String key, String subject, String predicate, String object, Chunk chunk) {
+    protected TripleExtracted(String key, String subject, String predicate, String object, double weight, Chunk chunk) {
         this.key = key;
         this.subject = subject;
         this.predicate = predicate;
         this.object = object;
+        this.weight = weight;
         this.chunk = chunk;
     }
 
     public static TripleExtracted create(String suject, String predicate, String object, Chunk chunk) {
+        return create(suject, predicate, object, 1.0, chunk);
+    }
+
+    public static TripleExtracted create(String suject, String predicate, String object, double weight, Chunk chunk) {
         String key = chunk.getId() + ":" + suject + "-" + predicate + "-" + object;
-        return new TripleExtracted(key, suject, predicate, object, chunk);
+        return new TripleExtracted(key, suject, predicate, object, weight, chunk);
     }
 
     /**
@@ -60,6 +66,10 @@ public class TripleExtracted {
 
     public String getObject() {
         return object;
+    }
+
+    public double getWeight() {
+        return weight;
     }
 
     public Chunk getChunk() {

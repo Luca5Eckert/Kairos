@@ -26,7 +26,7 @@ The project is intentionally a **retrieval backend**, not a chat interface. Post
 
 **What the evaluation actually found:** In a controlled 60-query fixture (30 multi-hop), graph-augmented retrieval raised multi-hop nDCG@10 from **0.6498 to 0.9593 (+47.6%)**, but increased p95 from **19.03 ms to 418.36 ms**. Recall@10 was **1.0 for both paths**; the improvement is ranking, not recall. A 12-query Docker-backed CI gate protects selected quality regressions, not performance SLAs.
 
-**Trade-offs still open:** operating two stores requires reconciliation; an automated graph rebuild is not yet supported.
+**Trade-offs still open:** operating two stores requires reconciliation; the graph can be [rebuilt with a command](docs/operations.md#rebuilding-the-graph), but differences are not detected automatically.
 
 > **Maturity:** experimental retrieval backend. Kairos has automated quality and security checks, but it has not undergone an independent security audit and does not claim production readiness. No software license or contribution policy has been published yet.
 
@@ -227,7 +227,7 @@ The persistent model separates durable knowledge from its graph projection:
 | Passage and concept nodes | Derived graph representation connecting chunks through concepts | Neo4j |
 | Question and `AnswerSnapshot` | Immutable, versioned record of a retrieval execution and its returned context | PostgreSQL JSONB |
 
-The model makes a Neo4j rebuild possible from durable PostgreSQL data, while a historical answer remains readable without depending on the current graph or chunks. A supported rebuild command, endpoint, or job is **not** implemented yet.
+The model makes a Neo4j rebuild possible from durable PostgreSQL data, while a historical answer remains readable without depending on the current graph or chunks. An operator can do it with the [`graph-rebuild` command](docs/operations.md#rebuilding-the-graph).
 
 ## Ingestion flow
 
@@ -543,7 +543,7 @@ The exact check names should be selected from a completed run in the repository 
 | Upload returns `413` or `422` | The source is above a size limit | Split the source, or change the limits in [docs/configuration.md](docs/configuration.md) |
 | A source reports `FAILED` | A chunk failed during enrichment | Transient failures are retried automatically. To retry at once, or after the last attempt, inspect the application logs and call `POST /sources/{sourceId}/retry`. |
 | Search returns `GRAPH_UNAVAILABLE` and no triples | Neo4j is down, slow, or without the GDS procedures; the chunks come only from the vector search | Check Neo4j logs and the application warning "Knowledge graph unavailable" |
-| Search returns `GRAPH_EMPTY` | Graph enrichment has not completed or the graph has nothing related | Check the source progress |
+| Search returns `GRAPH_EMPTY` | Graph enrichment has not completed, the graph has nothing related, or Neo4j lost data | Check the source progress. If it is complete, run the [graph rebuild](docs/operations.md#rebuilding-the-graph) with `--dry-run` |
 | Existing local data fails schema validation | A volume was created with an older schema | For disposable development data, run `docker compose down --volumes` and recreate the stack |
 | Gemini extraction fails | The API key or model configuration is missing or invalid | Check `GEMINI_API_KEY`, `KAIROS_LLM_MODEL`, and Spring AI settings |
 | Logs mention `token_type_ids` are not declared | The current ONNX model does not require that input | This is expected and covered by embedding tests |
@@ -552,7 +552,6 @@ The exact check names should be selected from a completed run in the repository 
 
 The current V1 is experimental, not a complete end-user knowledge application or a security-audited production service. The main remaining gaps are:
 
-- a Neo4j rebuild procedure;
 - a published software license, contribution guide, and vulnerability-disclosure policy;
 - broader user-management features beyond authentication and source ownership.
 
