@@ -55,7 +55,7 @@ A search waits for the graph at most `KAIROS_GRAPH_SEARCH_TIMEOUT`, 10 seconds b
 
 PostgreSQL is the durable source of truth. Neo4j is a derived graph projection. Their writes do not participate in a distributed transaction.
 
-For each unprocessed chunk, Kairos writes the embedding and extracted triples to PostgreSQL, merges graph data into Neo4j, then marks the chunk as processed in PostgreSQL. A failure can therefore leave an intermediate state, such as durable relational data without a completed graph projection. There is no reconciliation job or supported external rebuild procedure yet.
+For each unprocessed chunk, Kairos writes the embedding and extracted triples to PostgreSQL, merges graph data into Neo4j, then marks the chunk as processed in PostgreSQL. A failure can therefore leave an intermediate state, such as durable relational data without a completed graph projection. An operator can fix it with the [rebuild command](#rebuilding-the-graph).
 
 Neo4j graph mutation uses `MERGE` for a passage keyed by `chunkId` and for a triple relationship keyed by predicate, chunk ID, and user ID. Repeating those graph writes does not create another relationship with the same key. This is graph-write idempotency, not a guarantee of end-to-end recovery across both databases.
 
@@ -96,8 +96,62 @@ Each `Passage` node has a `user_id`. `CONTAINS` and `TRIPLE` relationships also 
 
 For graph search, Kairos creates a GDS projection filtered by the authenticated user's passages and relationships. Personalized PageRank and the final PostgreSQL hydration both use that user scope. This prevents traversal through another user's relationships even when two users share a concept name. The design should still be treated as application-enforced tenant isolation, not as separate Neo4j databases per tenant.
 
+## Rebuilding the graph
+
+The command `graph-rebuild` makes Neo4j match PostgreSQL. Use it when Neo4j was lost or restored from an old backup, or when a failure between the two writes left them different. It is a command of the application jar, not an endpoint. It opens only the two databases: no HTTP server, no scheduled jobs, no embedding model, and no call to Gemini.
+
+Run it with the same version as the application, after the application has applied its migrations. The application can stay online. During a rebuild of everything, searches can find an incomplete graph.
+
+```bash
+# 1. Report the differences without changing the graph
+docker compose run --rm --no-deps --entrypoint java kairos -jar app.jar graph-rebuild --all --dry-run
+
+# 2. Fix them
+docker compose run --rm --no-deps --entrypoint java kairos -jar app.jar graph-rebuild --all
+
+# 3. Check: a second dry run reports only zeros
+docker compose run --rm --no-deps --entrypoint java kairos -jar app.jar graph-rebuild --all --dry-run
+```
+
+| Argument | Effect |
+| --- | --- |
+| `--source=<id>` | Reconciles one source |
+| `--user=<id>` | Reconciles the sources of one user and removes the obsolete chunks of that user |
+| `--all` | Reconciles every source and removes all obsolete chunks |
+| `--dry-run` | Only reports the differences |
+| `--batch-size=<n>` | Chunks in memory and in each Neo4j transaction. Default `100` |
+| `--resume-after=<id>` | Continues after this source. Not accepted with `--source` |
+
+The exit code is `0` when the whole scope was reconciled, `1` when something was skipped or failed, and `2` when the arguments are invalid.
+
+### What it changes
+
+- PostgreSQL always wins and is never changed. Answer snapshots are not read or changed.
+- Every chunk of a source gets a `Passage`, even without triples or with the status `FAILED`. The status of the chunk does not change, so failed chunks still need their retry.
+- Missing `CONTAINS` and `TRIPLE` relationships are created, and wrong owners, weights, and spellings are fixed. What already matches is not written again.
+- For the chunks of a source, passages and relationships that PostgreSQL does not expect are removed, including repeated ones.
+- With `--user` and `--all`, everything that belongs to chunks that no longer exist in PostgreSQL is removed. `--source` cannot find them, because the graph does not say which source a deleted chunk had.
+- Concepts without relationships stay, because they are shared between users. They do not take part in searches.
+- Triples without a subject, predicate, or object are left out and counted as `invalidTriples`.
+- The first run that is not a dry run creates indexes on `Passage.chunkId`, `PhraseNode.name`, and `TRIPLE.chunk_id`. A dry run on a large graph without them is slower.
+- GDS projections are temporary and are not part of the rebuild.
+
+### Weights of old triples
+
+The weight of a triple is stored in PostgreSQL since migration V11. For older triples it exists only in Neo4j: the rebuild keeps the weight that the graph has, and uses `1.0` when the relationship is missing too. The report counts these cases as `unknownWeights`. So, for sources ingested before V11, losing Neo4j still loses the weights. Keep a backup of Neo4j if they matter.
+
+### Concurrent processing and failures
+
+Each source is reconciled while its row is locked, with the same lock that claims chunks for a retry or a recovery. A manual retry of that source waits for it. A source with chunks in `PENDING` or `PROCESSING` is skipped and counted as `busy`; run the command again for it when its processing ends.
+
+The log has one line for each source, with its position, counts, and duration, and a summary at the end. A failure in one source does not stop the others: run the command again with `--source` for each one that failed. After three failures in a row the command stops, because a database is probably down, and the summary has the `resumeAfter` to continue from. If the process was killed, use the last source in the log. Repeating sources already done is safe.
+
+### Undoing
+
+There is no undo command. The graph is derived, so running the command again always leads back to what PostgreSQL has. To be able to return to the exact previous graph, back up the Neo4j volume before the run.
+
 ## Recovery and operator limitations
 
-The model permits Neo4j to be reconstructed from durable PostgreSQL chunks and triples, but Kairos does not expose a supported command, endpoint, or job to perform that reconstruction. Source progress is observable through `GET /sources/progress`. Processing abandoned by a restart is resumed automatically, and failed chunks are retried automatically up to a limit. The authenticated owner can retry them at any time with `POST /sources/{sourceId}/retry`.
+Differences between PostgreSQL and Neo4j are not detected automatically: an operator has to run [`graph-rebuild`](#rebuilding-the-graph). Source progress is observable through `GET /sources/progress`. Processing abandoned by a restart is resumed automatically, and failed chunks are retried automatically up to a limit. The authenticated owner can retry them at any time with `POST /sources/{sourceId}/retry`.
 
-For now, investigate failed enrichment through application logs and database state. Do not present restart, re-upload, or direct use-case invocation as a supported recovery procedure.
+Investigate failed enrichment through application logs and database state. Do not present restart or re-upload as a supported recovery procedure.
