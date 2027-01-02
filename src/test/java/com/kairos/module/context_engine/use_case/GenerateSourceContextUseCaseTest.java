@@ -38,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -156,6 +157,7 @@ class GenerateSourceContextUseCaseTest {
 
         verify(conceptMentionRepository).replaceAll(chunk.getId(), List.of(
                 new ConceptMention("outbox", 2, 8), new ConceptMention("entrega", 19, 26)));
+        verify(tripleRepository).saveAll(argThat(triples -> triples.getFirst().getWeight() == 0.9));
     }
 
     @Test

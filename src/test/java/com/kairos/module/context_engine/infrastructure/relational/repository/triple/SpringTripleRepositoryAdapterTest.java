@@ -38,7 +38,7 @@ class SpringTripleRepositoryAdapterTest {
     void saveAll_mapsExtractedTriplesToRelationalEntities() {
         Source source = new Source(UUID.randomUUID(), "Title", "Source content", UUID.randomUUID());
         Chunk chunk = Chunk.create(UUID.randomUUID(), source, "chunk content", 0, true, new float[]{0.1f});
-        TripleExtracted triple = TripleExtracted.create("spring", "USES", "jpa", chunk);
+        TripleExtracted triple = TripleExtracted.create("spring", "USES", "jpa", 0.8, chunk);
         triple.addEmbedding(new float[]{0.2f, 0.3f});
 
         adapter.saveAll(List.of(triple));
@@ -52,6 +52,7 @@ class SpringTripleRepositoryAdapterTest {
         assertThat(entity.getSubject()).isEqualTo("spring");
         assertThat(entity.getPredicate()).isEqualTo("USES");
         assertThat(entity.getObject()).isEqualTo("jpa");
+        assertThat(entity.getWeight()).isEqualTo(0.8);
         assertThat(entity.getEmbedding()).containsExactly(0.2f, 0.3f);
         assertThat(entity.getChunk().getId()).isEqualTo(chunk.getId());
     }

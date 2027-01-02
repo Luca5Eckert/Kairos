@@ -23,6 +23,9 @@ public class TripleEntity {
     private String predicate;
     private String object;
 
+    /** Null when the triple is older than the column. */
+    private Double weight;
+
     @Column(nullable = false)
     @JdbcTypeCode(SqlTypes.VECTOR)
     @Array(length = 384)
@@ -37,6 +40,7 @@ public class TripleEntity {
                 .subject(triple.getSuject())
                 .predicate(triple.getPredicate())
                 .object(triple.getObject())
+                .weight(triple.getWeight())
                 .embedding(triple.getEmbedding())
                 .chunk(ChunkEntity.create(triple.getChunk()))
                 .build();
